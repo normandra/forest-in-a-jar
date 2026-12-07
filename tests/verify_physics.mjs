@@ -116,4 +116,41 @@ function assertFinitePhysics(phys) {
   assert(jumping > 0, `startleSpringtails triggers furcula hops (${jumping}/${eco.springtails.length} airborne)`);
 }
 
+// 5. Flip & Pour spills dirt & LECA pebbles + lowers interior soilFillFrac
+{
+  const phys = new JarPhysics();
+  phys.setSealed(false);
+  phys.flipAndPourJar();
+  let peakTilt = 0;
+  for (let i = 0; i < 150; i++) {
+    const st = phys.step(1 / 60, false);
+    assertFinitePhysics(phys);
+    if (st.jarTiltDeg > peakTilt) peakTilt = st.jarTiltDeg;
+  }
+  assert(peakTilt > 110, `flipAndPourJar tilts jar inverted (peak=${peakTilt.toFixed(1)} deg)`);
+  assert(phys.spilledDirt.length > 20, `flipAndPourJar spills dirt clods onto table (count=${phys.spilledDirt.length})`);
+  assert(phys.spilledLeca.length > 4, `flipAndPourJar spills LECA pebbles onto table (count=${phys.spilledLeca.length})`);
+  assert(phys.soilFillFrac < 0.85, `flipAndPourJar drains interior soil (fill=${phys.soilFillFrac.toFixed(2)})`);
+}
+
+// 6. Smash Jar shatters 3D glass shards, expands water puddle, avalanches soil, and rebuilds cleanly
+{
+  const phys = new JarPhysics();
+  const ok = phys.smashJar();
+  assert(ok === true && phys.glassState === 'shattered', 'smashJar transitions glassState to shattered');
+  for (let i = 0; i < 120; i++) {
+    phys.step(1 / 60, false);
+    assertFinitePhysics(phys);
+  }
+  assert(phys.glassShards.length >= 24, `smashJar spawns exploded glass shards (${phys.glassShards.length})`);
+  assert(phys.spilledDirt.length >= 65, `smashJar avalanches dirt clods (${phys.spilledDirt.length})`);
+  assert(phys.spilledLeca.length >= 35, `smashJar avalanches LECA pebbles (${phys.spilledLeca.length})`);
+  assert(phys.puddleFrac > 0.5, `smashJar expands water puddle on table (${phys.puddleFrac.toFixed(2)})`);
+
+  phys.rebuildJar();
+  assert(phys.glassState === 'intact', 'rebuildJar restores glassState to intact');
+  assert(phys.soilFillFrac === 1.0, 'rebuildJar restores soilFillFrac to 1.0');
+  assert(phys.glassShards.length === 0 && phys.spilledDirt.length === 0, 'rebuildJar clears all glass shards and spilled debris');
+}
+
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

@@ -309,7 +309,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   fresnelMesh.renderOrder = 3;
   group.add(fresnelMesh);
 
-  // Rolled top glass lip ring
+  // Rolled top glass lip ring + inner glass thickness wall lip + thick refractive base puck
   const rimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(0.695, 0.024, 14, 64),
     new THREE.MeshPhysicalMaterial({
@@ -326,6 +326,83 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   rimMesh.position.y = 2.865;
   rimMesh.renderOrder = 3;
   group.add(rimMesh);
+
+  const innerLipMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(0.665, 0.015, 10, 48),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xc2e6da,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      roughness: 0.05,
+      clearcoat: 1.0,
+    })
+  );
+  innerLipMesh.rotation.x = Math.PI / 2;
+  innerLipMesh.position.y = 2.835;
+  innerLipMesh.renderOrder = 3;
+  group.add(innerLipMesh);
+
+  const basePuckMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.08, 1.04, 0.068, 64),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xbde0d4,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      roughness: 0.05,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      envMapIntensity: 1.4,
+    })
+  );
+  basePuckMesh.position.y = 0.034;
+  basePuckMesh.renderOrder = 2;
+  group.add(basePuckMesh);
+
+  const baseRimMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(1.07, 0.018, 10, 64),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd4efe6,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      roughness: 0.04,
+      clearcoat: 1.0,
+      envMapIntensity: 1.8,
+    })
+  );
+  baseRimMesh.rotation.x = Math.PI / 2;
+  baseRimMesh.position.y = 0.036;
+  baseRimMesh.renderOrder = 3;
+  group.add(baseRimMesh);
+
+  // 1B. 3D Branching Stress-Crack Lines on Glass Wall (shown when glassState === 'cracked')
+  const crackGroup = new THREE.Group();
+  const crackMat = new THREE.LineBasicMaterial({
+    color: 0xe6f8ff,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const crackCenterY = 1.42;
+  for (let b = 0; b < 14; b++) {
+    const dirAng = (b / 14) * Math.PI * 2 + (b % 2) * 0.14;
+    const len = 0.35 + ((b * 37) % 10) * 0.065;
+    const pts = [];
+    for (let s = 0; s <= 6; s++) {
+      const f = s / 6;
+      const wigg = s === 0 ? 0 : Math.sin(b * 3.1 + s * 2.7) * 0.035 * f;
+      const cy = Math.max(0.18, Math.min(2.52, crackCenterY + Math.sin(dirAng) * len * f + wigg));
+      const cAng = Math.cos(dirAng) * (len / 1.12) * f * 0.82 + wigg * 0.5;
+      const cr = jarRadiusAtY(cy) + 0.005;
+      pts.push(new THREE.Vector3(Math.sin(cAng) * cr, cy, Math.cos(cAng) * cr));
+    }
+    const cGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    crackGroup.add(new THREE.Line(cGeo, crackMat));
+  }
+  crackGroup.visible = false;
+  crackGroup.renderOrder = 6;
+  group.add(crackGroup);
 
   // 2. Inner Condensation Mist Veil (strictly within straight cylindrical wall y = 0.91..2.23 so it never pokes through shoulder!)
   const mistVeilGeo = new THREE.CylinderGeometry(1.095, 1.095, 1.32, 48, 1, true);
@@ -393,13 +470,31 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   dropMesh.renderOrder = 5;
   group.add(dropMesh);
 
-  // 4. Animated Beveled Cork Stopper
-  const corkGeo = new THREE.CylinderGeometry(0.70, 0.635, 0.34, 48, 4);
+  // 4. Beveled Lathe Cork Stopper + Brass Washer & Ring
+  const corkProfile = [
+    new THREE.Vector2(0.0, -0.17),
+    new THREE.Vector2(0.60, -0.17),
+    new THREE.Vector2(0.635, -0.145),
+    new THREE.Vector2(0.695, 0.135),
+    new THREE.Vector2(0.665, 0.17),
+    new THREE.Vector2(0.0, 0.17),
+  ];
+  const corkGeo = new THREE.LatheGeometry(corkProfile, 48);
+  corkGeo.computeVertexNormals();
+  const cPos = corkGeo.attributes.position;
+  const cNorm = corkGeo.attributes.normal;
+  const cUv = corkGeo.attributes.uv;
+  for (let i = 0; i < cPos.count; i++) {
+    if (Math.abs(cNorm.getY(i)) > 0.65) {
+      cUv.setXY(i, cPos.getX(i) * 0.68 + 0.5, cPos.getZ(i) * 0.68 + 0.5);
+    }
+  }
+  cUv.needsUpdate = true;
   const corkMat = new THREE.MeshStandardMaterial({
     map: textures.corkMap,
     normalMap: textures.corkNormal,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    roughness: 0.86,
+    normalScale: new THREE.Vector2(0.82, 0.82),
+    roughness: 0.88,
     metalness: 0.02,
   });
   const corkGroup = new THREE.Group();
@@ -408,10 +503,12 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkMesh.receiveShadow = true;
   corkGroup.add(corkMesh);
 
-  const brassRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.065, 0.011, 10, 24),
-    new THREE.MeshStandardMaterial({ color: 0xb5914a, roughness: 0.32, metalness: 0.85 })
-  );
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb5914a, roughness: 0.32, metalness: 0.85 });
+  const brassWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 20), brassMat);
+  brassWasher.position.y = 0.172;
+  corkGroup.add(brassWasher);
+
+  const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.011, 10, 24), brassMat);
   brassRing.position.y = 0.21;
   corkGroup.add(brassRing);
 
@@ -455,7 +552,43 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const dummy = new THREE.Object3D();
   const lookTarget = new THREE.Vector3();
   let displayMode = 'condensation';
+  let glassState = 'intact';
   let corkAnimT = 0;
+
+  const syncGlassVis = () => {
+    const intactOrCracked = glassState !== 'shattered';
+    if (!intactOrCracked || displayMode === 'hidden') {
+      jarMesh.visible = false;
+      fresnelMesh.visible = false;
+      rimMesh.visible = false;
+      innerLipMesh.visible = false;
+      basePuckMesh.visible = false;
+      baseRimMesh.visible = false;
+      mistVeilMesh.visible = false;
+      dropMesh.visible = false;
+      crackGroup.visible = false;
+    } else if (displayMode === 'crystal') {
+      jarMesh.visible = true;
+      fresnelMesh.visible = true;
+      rimMesh.visible = true;
+      innerLipMesh.visible = true;
+      basePuckMesh.visible = true;
+      baseRimMesh.visible = true;
+      mistVeilMesh.visible = false;
+      dropMesh.visible = false;
+      crackGroup.visible = glassState === 'cracked';
+    } else {
+      jarMesh.visible = true;
+      fresnelMesh.visible = true;
+      rimMesh.visible = true;
+      innerLipMesh.visible = true;
+      basePuckMesh.visible = true;
+      baseRimMesh.visible = true;
+      mistVeilMesh.visible = true;
+      dropMesh.visible = true;
+      crackGroup.visible = glassState === 'cracked';
+    }
+  };
 
   return {
     group,
@@ -463,27 +596,14 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     corkGroup,
     corkClosedPos,
     condensationSim,
+    setGlassState(state, impactAngle = 0) {
+      glassState = state || 'intact';
+      crackGroup.rotation.y = impactAngle || 0;
+      syncGlassVis();
+    },
     setDisplayMode(mode) {
       displayMode = mode;
-      if (mode === 'hidden') {
-        jarMesh.visible = false;
-        fresnelMesh.visible = false;
-        rimMesh.visible = false;
-        mistVeilMesh.visible = false;
-        dropMesh.visible = false;
-      } else if (mode === 'crystal') {
-        jarMesh.visible = true;
-        fresnelMesh.visible = true;
-        rimMesh.visible = true;
-        mistVeilMesh.visible = false;
-        dropMesh.visible = false;
-      } else {
-        jarMesh.visible = true;
-        fresnelMesh.visible = true;
-        rimMesh.visible = true;
-        mistVeilMesh.visible = true;
-        dropMesh.visible = true;
-      }
+      syncGlassVis();
     },
     getDisplayMode() {
       return displayMode;
@@ -539,7 +659,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
 
       const hFrac = Math.max(0.02, Math.min(1.0, simState.waterTableHeightFrac));
       const waterHeight = Math.max(0.015, hFrac * 0.21);
-      const showWater = hFrac > 0.04;
+      const showWater = hFrac > 0.04 && glassState !== 'shattered';
       waterVol.visible = showWater;
       waterMeniscus.visible = showWater;
       waterVol.scale.y = waterHeight;

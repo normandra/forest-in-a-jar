@@ -11,6 +11,8 @@ import { JarInteraction } from './JarInteraction.js';
 import { JarPhysics } from '../sim/JarPhysics.js';
 import { PhotorealismLoader } from './PhotorealismLoader.js';
 import { PostEffects } from './PostEffects.js';
+import { createGlassShardsSystem } from './GlassFracture.js';
+import { SoundFX } from './SoundFX.js';
 
 export const CAMERA_PRESETS = {
   hero: {
@@ -127,6 +129,7 @@ export class SceneManager {
       metalness: 0.04,
     });
     this.pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, this.maxPebbles);
+    this.pebbleMesh.frustumCulled = false;
     this.pebbleMesh.castShadow = true;
     this.pebbleMesh.receiveShadow = true;
     this.jarAssembly.add(this.pebbleMesh);
@@ -182,7 +185,38 @@ export class SceneManager {
     this.jarAssembly.add(this.mistPoints);
     this.mistTimer = 0;
 
-    // 7. CC0 Photogrammetry Scans, HDRI & Desktop Post-Processing
+    // 7. World-Space Spilled Soil/LECA Clods, 3D Glass Shards & Audio Foley
+    const spilledDirtGeo = new THREE.IcosahedronGeometry(1, 1);
+    const spilledDirtMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    this.spilledDirtMesh = new THREE.InstancedMesh(spilledDirtGeo, spilledDirtMat, this.physics.maxSpilledDirt);
+    this.spilledDirtMesh.frustumCulled = false;
+    this.spilledDirtMesh.castShadow = true;
+    this.spilledDirtMesh.receiveShadow = true;
+    this.spilledDirtMesh.count = 0;
+    this.scene.add(this.spilledDirtMesh);
+
+    const spilledLecaGeo = new THREE.DodecahedronGeometry(1, 1);
+    const spilledLecaMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.82,
+      metalness: 0.02,
+    });
+    this.spilledLecaMesh = new THREE.InstancedMesh(spilledLecaGeo, spilledLecaMat, this.physics.maxSpilledLeca);
+    this.spilledLecaMesh.frustumCulled = false;
+    this.spilledLecaMesh.castShadow = true;
+    this.spilledLecaMesh.receiveShadow = true;
+    this.spilledLecaMesh.count = 0;
+    this.scene.add(this.spilledLecaMesh);
+
+    this.glassFracture = createGlassShardsSystem(this.scene, this.isMobile, this.textures);
+    this.sound = new SoundFX();
+    this._detachedMap = new Map();
+
+    // 8. CC0 Photogrammetry Scans, HDRI & Desktop Post-Processing
     this.photorealism = new PhotorealismLoader({
       renderer: this.renderer,
       scene: this.scene,
@@ -265,17 +299,205 @@ export class SceneManager {
   }
 
   tapJarCenter() {
+    if (this.physics.glassState === 'shattered') return;
     const worldPt = new THREE.Vector3(1.06, 1.65, 0.25);
     this.jarAssembly.localToWorld(worldPt);
     const normal = new THREE.Vector3(0.96, 0.1, 0.24).normalize();
     this.interaction.spawnRipple(worldPt, normal);
     this.physics.tapJar(worldPt, normal);
+    this.sound.playGlassTap(0.85);
     this._hooks.onStartle?.(0.85);
   }
 
   shakeJar() {
+    if (this.physics.glassState === 'shattered') return;
     this.physics.shakeJar();
+    this.sound.playPebbleRattle(0.9);
     this._hooks.onStartle?.(1.0);
+  }
+
+  flipAndPourJar() {
+    if (this.physics.glassState === 'shattered') return;
+    if (this.physics._lastSealed) {
+      this._hooks.onToggleLid?.();
+      this.sound.playCorkPop();
+    }
+    this.physics.flipAndPourJar();
+    this._hooks.onStartle?.(1.0);
+  }
+
+  smashJar() {
+    if (this.physics.glassState === 'shattered') return;
+    this._detachContentsToWorld(false);
+    const ok = this.physics.smashJar();
+    if (ok) {
+      this.sound.playGlassShatter();
+      this.jar.setGlassState('shattered');
+      this.env.motes.visible = false;
+      this._syncAttachedFlora(this.physics.state);
+      this._hooks.onStartle?.(1.0);
+      if (this._hooks.onForceUnsealed) this._hooks.onForceUnsealed();
+    }
+  }
+
+  rebuildJar() {
+    this._reattachAllContents();
+    this.physics.rebuildJar();
+    this.glassFracture.reset();
+    this.jar.setGlassState('intact');
+    this.hardscape.setSoilFillFrac(1.0);
+    this.env.motes.visible = true;
+    this._syncAttachedFlora(this.physics.state);
+    this.jarAssembly.position.set(0, 0, 0);
+    this.jarAssembly.quaternion.set(0, 0, 0, 1);
+    this.spilledDirtMesh.count = 0;
+    this.spilledLecaMesh.count = 0;
+  }
+
+  setSoundMuted(muted) {
+    this.sound.setMuted(muted);
+  }
+
+  _syncAttachedFlora(physState) {
+    const groups = [
+      this.flora.mossCushionGroup,
+      this.flora.sporoGroup,
+      this.flora.photoMossGroup,
+      this.flora.mossTufts,
+      this.flora.vineGroup,
+      this.flora.pepMesh,
+      this.flora.mushroomGroup,
+      this.flora.moldMesh,
+      this.microfauna.group,
+    ];
+    let visible = true;
+    let yOff = 0;
+    if (physState?.glassState === 'shattered') {
+      visible = true;
+      yOff = -0.78;
+    } else if (physState?.contentsDetached) {
+      visible = false;
+    } else {
+      visible = true;
+      const fill = physState?.soilFillFrac ?? 1.0;
+      yOff = -(1 - fill) * 0.78;
+    }
+    for (const g of groups) {
+      if (!g) continue;
+      g.visible = visible;
+      if (visible) g.position.y = yOff;
+    }
+  }
+
+  _detachContentsToWorld(fromMouth = false) {
+    if (this.physics.contentsDetached) return;
+    const allItems = [
+      ...(this.hardscape.detachableHardscape || []),
+      ...(this.flora.detachableFlora || []),
+    ];
+    const specs = [];
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    this._detachedMap.clear();
+
+    for (const item of allItems) {
+      if (!item.obj || !item.obj.visible) continue;
+      item.obj.getWorldPosition(tmpPos);
+      item.obj.getWorldQuaternion(tmpQuat);
+      this.scene.attach(item.obj);
+      this._detachedMap.set(item.id, item);
+      specs.push({
+        id: item.id,
+        worldPos: { x: tmpPos.x, y: tmpPos.y, z: tmpPos.z },
+        worldQuat: { x: tmpQuat.x, y: tmpQuat.y, z: tmpQuat.z, w: tmpQuat.w },
+        radius: item.radius,
+        mass: item.mass,
+      });
+    }
+    this.physics.detachContents(specs, { fromMouth });
+  }
+
+  _reattachAllContents() {
+    this._detachedMap.forEach((item) => {
+      if (!item.obj || !item.parent) return;
+      item.parent.add(item.obj);
+      item.obj.position.copy(item.origPos);
+      item.obj.quaternion.copy(item.origQuat);
+    });
+    this._detachedMap.clear();
+  }
+
+  _syncWorldDebris() {
+    const d = this._pDummy;
+    const c = this._pColor;
+
+    const dirt = this.physics.spilledDirt;
+    const dCount = Math.min(this.physics.maxSpilledDirt, dirt.length);
+    this.spilledDirtMesh.count = dCount;
+    for (let i = 0; i < dCount; i++) {
+      const p = dirt[i];
+      d.position.set(p.pos.x, p.pos.y, p.pos.z);
+      d.quaternion.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w);
+      d.scale.set(p.radius * 1.15, p.radius * 0.72, p.radius * 0.96);
+      d.updateMatrix();
+      this.spilledDirtMesh.setMatrixAt(i, d.matrix);
+      if (p.hueShift > 0.86) c.setHSL(0.58, 0.05, 0.05);
+      else c.setHSL(0.065 + p.hueShift * 0.025, 0.44, 0.07 + p.hueShift * 0.07);
+      this.spilledDirtMesh.setColorAt(i, c);
+    }
+    if (dCount > 0) {
+      this.spilledDirtMesh.instanceMatrix.needsUpdate = true;
+      if (this.spilledDirtMesh.instanceColor) this.spilledDirtMesh.instanceColor.needsUpdate = true;
+    }
+
+    const leca = this.physics.spilledLeca;
+    const lCount = Math.min(this.physics.maxSpilledLeca, leca.length);
+    this.spilledLecaMesh.count = lCount;
+    for (let i = 0; i < lCount; i++) {
+      const p = leca[i];
+      d.position.set(p.pos.x, p.pos.y, p.pos.z);
+      d.quaternion.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w);
+      d.scale.set(p.radius * 1.05, p.radius * 0.82, p.radius * 0.96);
+      d.updateMatrix();
+      this.spilledLecaMesh.setMatrixAt(i, d.matrix);
+      c.setHSL(0.04 + p.hueShift * 0.03, 0.45, 0.24 + p.hueShift * 0.14);
+      this.spilledLecaMesh.setColorAt(i, c);
+    }
+    if (lCount > 0) {
+      this.spilledLecaMesh.instanceMatrix.needsUpdate = true;
+      if (this.spilledLecaMesh.instanceColor) this.spilledLecaMesh.instanceColor.needsUpdate = true;
+    }
+
+    const soilPileFrac =
+      this.physics.glassState === 'shattered'
+        ? Math.max(0.25, this.physics.puddleFrac)
+        : Math.max(0, 1 - this.physics.soilFillFrac);
+    let soilCenter = this.physics.puddleCenter;
+    if (this.physics.glassState !== 'shattered' && dCount > 0) {
+      let sx = 0;
+      let sz = 0;
+      for (let i = 0; i < dCount; i++) {
+        sx += dirt[i].pos.x;
+        sz += dirt[i].pos.z;
+      }
+      soilCenter = { x: sx / dCount, z: sz / dCount };
+    }
+    this.glassFracture.sync(
+      this.physics.glassShards,
+      this.physics.puddleFrac,
+      this.physics.puddleCenter,
+      soilPileFrac,
+      soilCenter
+    );
+
+    if (this.physics.contentsDetached) {
+      for (const item of this.physics.detachedItems) {
+        const ref = this._detachedMap.get(item.id);
+        if (!ref) continue;
+        ref.obj.position.set(item.pos.x, item.pos.y, item.pos.z);
+        ref.obj.quaternion.set(item.quat.x, item.quat.y, item.quat.z, item.quat.w);
+      }
+    }
   }
 
   dropPebble(kind = 'random') {
@@ -382,6 +604,28 @@ export class SceneManager {
       physState.jarQuat.w
     );
     this._syncPebbleInstances();
+    this._syncWorldDebris();
+    this.hardscape.setSoilFillFrac(physState.soilFillFrac);
+    this._syncAttachedFlora(physState);
+    this.env.updateContactShadow(physState);
+
+    if (physState.events?.cracked) {
+      this.sound.playGlassCrack();
+      this.jar.setGlassState('cracked', physState.crackAngle);
+    }
+    if (physState.events?.shouldDetach && !this.physics.contentsDetached) {
+      this._detachContentsToWorld(this.physics.glassState !== 'shattered');
+    }
+    if (physState.events?.shattered) {
+      this.sound.playGlassShatter();
+      this.jar.setGlassState('shattered');
+      this.env.motes.visible = false;
+      this._syncAttachedFlora(physState);
+      this._hooks.onForceUnsealed?.();
+    }
+    if (physState.events?.spilling) {
+      this.sound.playPebbleRattle(0.75);
+    }
     if (physState.pendingStartle > 0.05) {
       engine.ecology.startleSpringtails(physState.pendingStartle);
     }

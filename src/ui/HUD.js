@@ -39,6 +39,7 @@ export class ObservatoryHUD {
       scienceModal: document.getElementById('science-modal'),
       physicsBadge: document.getElementById('physics-badge'),
       interactButtons: document.getElementById('interact-buttons'),
+      chkSound: document.getElementById('chk-sound'),
       photoBadge: document.getElementById('photo-badge'),
       hdriSelect: document.getElementById('hdri-select'),
       chkUltraFx: document.getElementById('chk-ultrafx'),
@@ -152,7 +153,7 @@ export class ObservatoryHUD {
       const curSpeed = this.engine.state.timeScale;
       this.engine.loadPreset(this.el.presetSelect.value);
       this.engine.setTimeScale(curSpeed);
-      this.sceneManager.resetJarPose();
+      this.sceneManager.rebuildJar();
       this.syncControlsFromState();
     });
 
@@ -172,12 +173,25 @@ export class ObservatoryHUD {
     document.getElementById('btn-shake')?.addEventListener('click', () => {
       this.sceneManager.shakeJar();
     });
+    document.getElementById('btn-flip-pour')?.addEventListener('click', () => {
+      this.sceneManager.flipAndPourJar();
+    });
+    document.getElementById('btn-smash')?.addEventListener('click', () => {
+      this.sceneManager.smashJar();
+    });
     document.getElementById('btn-drop-pebble')?.addEventListener('click', () => {
       if (this.onDropObject) this.onDropObject();
       else this.sceneManager.dropPebble('random');
     });
     document.getElementById('btn-center-jar')?.addEventListener('click', () => {
-      this.sceneManager.resetJarPose();
+      this.sceneManager.rebuildJar();
+      if (!this.engine.state.sealed) {
+        this.engine.state.sealed = true;
+        this.syncControlsFromState();
+      }
+    });
+    this.el.chkSound?.addEventListener('change', () => {
+      this.sceneManager.setSoundMuted(!this.el.chkSound.checked);
     });
 
     // Photorealism & Look Controls
@@ -240,14 +254,18 @@ export class ObservatoryHUD {
 
   setPhysicsBadge(info) {
     if (!this.el.physicsBadge || !info) return;
-    if (info.backend === 'rapier-wasm') {
-      const ver = info.version ? ` v${info.version}` : '';
-      this.el.physicsBadge.textContent = `Rapier3D${ver}`;
-      this.el.physicsBadge.classList.remove('muted');
-    } else {
-      this.el.physicsBadge.textContent = 'Fallback 3D';
-      this.el.physicsBadge.classList.add('muted');
+    const base =
+      info.backend === 'rapier-wasm'
+        ? `Rapier3D${info.version ? ` v${info.version}` : ''}`
+        : 'Fallback 3D';
+    let suffix = '';
+    if (info.glassState === 'shattered') suffix = ' · Shattered';
+    else if (info.glassState === 'cracked') suffix = ' · Cracked';
+    else if (info.soilFillFrac !== undefined && info.soilFillFrac < 0.96) {
+      suffix = ` · Spilled ${Math.round((1 - info.soilFillFrac) * 100)}%`;
     }
+    this.el.physicsBadge.textContent = `${base}${suffix}`;
+    this.el.physicsBadge.classList.toggle('muted', info.backend !== 'rapier-wasm');
   }
 
   setPhotoBadge(st) {
@@ -293,6 +311,7 @@ export class ObservatoryHUD {
     this.el.btnLid.textContent = s.sealed ? 'Open Cork Lid' : 'Seal Cork Lid';
     this.el.sealPill.textContent = s.sealed ? 'SEALED' : 'VENTED';
     this.el.sealDot.classList.toggle('open', !s.sealed);
+    this.setPhysicsBadge(this.sceneManager.physics.getDebugInfo());
   }
 
   update(dtReal) {
@@ -310,6 +329,7 @@ export class ObservatoryHUD {
     this.el.btnLid.textContent = s.sealed ? 'Open Cork Lid' : 'Seal Cork Lid';
     this.el.sealPill.textContent = s.sealed ? 'SEALED' : 'VENTED';
     this.el.sealDot.classList.toggle('open', !s.sealed);
+    this.setPhysicsBadge(this.sceneManager.physics.getDebugInfo());
 
     const mb = this.engine.checkMassBalance();
     this.el.massBadge.textContent = `H₂O Δ ${mb.waterResidualG.toFixed(4)}g`;

@@ -187,17 +187,18 @@ export function createProceduralTextures() {
           ht = 0.18 + gran * 0.44 + crumb * 0.38;
           const isPerlite = micro > 0.90 && gran > 0.58;
           const isBark = crumb > 0.73 && gran < 0.46;
-          const rootWave = fbm2D(u * 22, v * 2.8, 3, 499, 22);
-          const rootBranch = fbm2D(u * 44, v * 6.0, 2, 503, 44);
+          const rootWave = fbm2D(u * 20, v * 2.4, 3, 499, 20);
+          const rootBranch = fbm2D(u * 40, v * 5.2, 2, 503, 40);
           const rwDist = Math.abs(rootWave - 0.5);
           const rbDist = Math.abs(rootBranch - 0.48);
-          const rootBlend =
+          const rootRaw =
             vw > 0.25
               ? Math.max(
-                  rwDist < 0.0032 ? 1 - rwDist / 0.0032 : 0,
-                  vw > 0.48 && rbDist < 0.0024 ? (1 - rbDist / 0.0024) * 0.75 : 0
+                  rwDist < 0.0055 ? 1 - rwDist / 0.0055 : 0,
+                  vw > 0.48 && rbDist < 0.0040 ? (1 - rbDist / 0.0040) * 0.70 : 0
                 )
               : 0;
+          const rootBlend = rootRaw * rootRaw * (3 - 2 * rootRaw);
 
           if (isPerlite) {
             r = 178; g = 172; b = 156;

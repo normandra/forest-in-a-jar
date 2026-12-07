@@ -10,31 +10,54 @@ function createRng(seed = 777) {
 
 /**
  * Shared organic forest floor elevation function (in Three.js scene units: 1 unit = 10 cm).
- * Tapers smoothly to 0.85 at r = 1.065 so it meets the stratified cylinder seamlessly.
+ * Sculpted terraced relief: raised rear moss ridge sloping down to foreground stone basin,
+ * with organic perimeter undulation so soil never reads as a flat disc or cylinder ring.
  */
 export function terrainHeight(x, z) {
   const r = Math.hypot(x, z);
-  const edgeFade = Math.max(0, 1 - Math.pow(Math.min(1, r / 1.06), 3.2));
-  const hill =
-    0.105 * Math.exp(-((x + 0.34) * (x + 0.34) + (z + 0.32) * (z + 0.32)) / 0.28) +
-    0.062 * Math.exp(-((x - 0.38) * (x - 0.38) + (z + 0.15) * (z + 0.15)) / 0.22) -
-    0.045 * Math.exp(-((x - 0.18) * (x - 0.18) + (z - 0.38) * (z - 0.38)) / 0.18);
+  const edgeFade = Math.max(0, 1 - Math.pow(Math.min(1, r / 1.06), 2.8));
+  const rimWave =
+    0.022 * Math.sin(Math.atan2(z, x) * 5.0 + 0.6) +
+    0.012 * Math.cos(Math.atan2(z, x) * 9.0 - 0.4);
+  const terrace =
+    0.165 * Math.exp(-((x + 0.30) * (x + 0.30) + (z + 0.36) * (z + 0.36)) / 0.34) +
+    0.105 * Math.exp(-((x - 0.36) * (x - 0.36) + (z + 0.20) * (z + 0.20)) / 0.26) -
+    0.055 * Math.exp(-((x - 0.14) * (x - 0.14) + (z - 0.42) * (z - 0.42)) / 0.22);
   const micro =
-    0.018 * Math.sin(x * 5.2 + 0.4) * Math.cos(z * 4.8 - 0.3) +
-    0.011 * Math.sin((x + z) * 9.1);
-  return 0.85 + (hill + micro) * edgeFade;
+    0.024 * Math.sin(x * 5.4 + 0.4) * Math.cos(z * 5.0 - 0.3) +
+    0.015 * Math.sin((x + z) * 9.4) +
+    0.009 * Math.cos(x * 16.0 - z * 14.0);
+  return 0.85 + rimWave * (0.4 + 0.6 * (r / 1.065)) + (terrace + micro) * edgeFade;
 }
 
 export function buildTerrainAndHardscape(scene, textures) {
   const group = new THREE.Group();
   scene.add(group);
+  const soilVolumeGroup = new THREE.Group();
+  group.add(soilVolumeGroup);
   const rng = createRng(1402);
 
-  // 1. Upper Stratified Charcoal + Humus Soil Cylinder (y = 0.29 to 0.85)
-  // Lower LECA drainage zone (y = 0.065 to 0.29) uses real 3D packed pebbles over dark wet core (zero wall z-fighting!)
-  const strataHeight = 0.56;
-  const strataGeo = new THREE.CylinderGeometry(1.064, 1.058, strataHeight, 72, 14, true);
+  // 1. Upper Stratified Charcoal + Humus Soil Cylinder (y = 0.29 to terrainHeight perimeter)
+  const strataHeight = 0.58;
+  const strataCenterY = 0.29 + strataHeight * 0.5;
+  const strataGeo = new THREE.CylinderGeometry(1.064, 1.058, strataHeight, 72, 18, true);
   const sPos = strataGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const vx = sPos.getX(i);
+    const vy = sPos.getY(i);
+    const vz = sPos.getZ(i);
+    const vNorm = Math.min(1, Math.max(0, (vy / strataHeight) + 0.5));
+    const rad = Math.hypot(vx, vz) || 1;
+    const ang = Math.atan2(vz, vx);
+    const topTargetY = terrainHeight((vx / rad) * 1.064, (vz / rad) * 1.064);
+    const remappedY = 0.29 + vNorm * (topTargetY - 0.29);
+    const clodBump =
+      (1 - Math.abs(vNorm - 0.5) * 1.6) *
+      (0.0055 * Math.sin(ang * 14.0 + vNorm * 11.0) + 0.0035 * Math.cos(ang * 29.0 - vNorm * 19.0));
+    const newR = rad + clodBump;
+    sPos.setXYZ(i, (vx / rad) * newR, remappedY - strataCenterY, (vz / rad) * newR);
+  }
+  strataGeo.computeVertexNormals();
   const sCol = new Float32Array(sPos.count * 3);
   sCol.fill(1.0);
   strataGeo.setAttribute('color', new THREE.BufferAttribute(sCol, 3));
@@ -42,17 +65,17 @@ export function buildTerrainAndHardscape(scene, textures) {
   const strataMat = new THREE.MeshStandardMaterial({
     map: textures.strataMap,
     normalMap: textures.strataNormal,
-    normalScale: new THREE.Vector2(0.70, 0.70),
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.90,
     metalness: 0.02,
     vertexColors: true,
     color: new THREE.Color(0xffffff),
   });
   const strataWall = new THREE.Mesh(strataGeo, strataMat);
-  strataWall.position.y = 0.29 + strataHeight * 0.5;
+  strataWall.position.y = strataCenterY;
   strataWall.rotation.y = Math.PI;
   strataWall.receiveShadow = true;
-  group.add(strataWall);
+  soilVolumeGroup.add(strataWall);
 
   // Dark wet inner core behind LECA drainage zone (r = 0.96, y = 0.065..0.295)
   const lecaCore = new THREE.Mesh(
@@ -60,7 +83,7 @@ export function buildTerrainAndHardscape(scene, textures) {
     new THREE.MeshStandardMaterial({ color: 0x211610, roughness: 0.75, metalness: 0.02 })
   );
   lecaCore.position.y = 0.065 + 0.115;
-  group.add(lecaCore);
+  soilVolumeGroup.add(lecaCore);
 
   // Bottom dark clay disc closing the base cleanly
   const baseDisc = new THREE.Mesh(
@@ -69,9 +92,9 @@ export function buildTerrainAndHardscape(scene, textures) {
   );
   baseDisc.rotation.x = Math.PI / 2;
   baseDisc.position.y = 0.065;
-  group.add(baseDisc);
+  soilVolumeGroup.add(baseDisc);
 
-  // 2. Dense Multi-Tone 3D LECA Expanded Clay Drainage Pebbles packed cleanly between core (0.96) and water/glass (1.07)
+  // 2. Dense Multi-Tone 3D LECA Expanded Clay Drainage Pebbles packed cleanly between core (0.96) and glass (1.07)
   const lecaCount = 480;
   const lecaGeo = new THREE.DodecahedronGeometry(0.029, 1);
   const lecaMat = new THREE.MeshStandardMaterial({
@@ -98,11 +121,76 @@ export function buildTerrainAndHardscape(scene, textures) {
     lecaMesh.setColorAt(i, cTmp);
   }
   lecaMesh.instanceColor.needsUpdate = true;
-  group.add(lecaMesh);
+  soilVolumeGroup.add(lecaMesh);
 
-  // 3. Sculpted Organic Forest Floor Top Surface
-  const segR = 30;
-  const segA = 64;
+  // 2B. Organic 3D Charcoal Chunks + Subterranean Soil Clods + Branching Rootlets pressed inside glass wall
+  const charWallCount = 240;
+  const charWallGeo = new THREE.IcosahedronGeometry(0.013, 1);
+  const charWallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0.03 });
+  const charcoalWallMesh = new THREE.InstancedMesh(charWallGeo, charWallMat, charWallCount);
+  for (let i = 0; i < charWallCount; i++) {
+    const ang = rng() * Math.PI * 2;
+    const rad = 1.035 + rng() * 0.022;
+    const cy = 0.285 + rng() * 0.092;
+    dummy.position.set(Math.cos(ang) * rad, cy, Math.sin(ang) * rad);
+    dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
+    dummy.scale.set(0.75 + rng() * 0.75, 0.50 + rng() * 0.55, 0.75 + rng() * 0.75);
+    dummy.updateMatrix();
+    charcoalWallMesh.setMatrixAt(i, dummy.matrix);
+    cTmp.setHSL(0.58, 0.05, 0.025 + rng() * 0.035);
+    charcoalWallMesh.setColorAt(i, cTmp);
+  }
+  charcoalWallMesh.instanceColor.needsUpdate = true;
+  soilVolumeGroup.add(charcoalWallMesh);
+
+  const wallClodCount = 380;
+  const wallClodGeo = new THREE.IcosahedronGeometry(0.013, 1);
+  const wallClodMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.97, metalness: 0.01 });
+  const wallClodMesh = new THREE.InstancedMesh(wallClodGeo, wallClodMat, wallClodCount);
+  for (let i = 0; i < wallClodCount; i++) {
+    const ang = rng() * Math.PI * 2;
+    const rad = 1.042 + rng() * 0.016;
+    const cy = 0.39 + rng() * 0.42;
+    dummy.position.set(Math.cos(ang) * rad, cy, Math.sin(ang) * rad);
+    dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
+    const isTinyFlecks = rng() < 0.05;
+    if (isTinyFlecks) {
+      dummy.scale.setScalar(0.38 + rng() * 0.28);
+      cTmp.setHSL(0.10, 0.12, 0.44 + rng() * 0.10);
+    } else {
+      const s = 0.60 + rng() * 0.75;
+      dummy.scale.set(s * 1.15, s * 0.65, s);
+      cTmp.setHSL(0.07 + rng() * 0.025, 0.34 + rng() * 0.14, 0.045 + rng() * 0.055);
+    }
+    dummy.updateMatrix();
+    wallClodMesh.setMatrixAt(i, dummy.matrix);
+    wallClodMesh.setColorAt(i, cTmp);
+  }
+  wallClodMesh.instanceColor.needsUpdate = true;
+  soilVolumeGroup.add(wallClodMesh);
+
+  const rootsGroup = new THREE.Group();
+  const rootMat = new THREE.MeshStandardMaterial({ color: 0xa68d67, roughness: 0.88, metalness: 0.01 });
+  for (let i = 0; i < 20; i++) {
+    const startAng = rng() * Math.PI * 2;
+    const startY = 0.58 + rng() * 0.24;
+    const pts = [];
+    for (let k = 0; k <= 5; k++) {
+      const t = k / 5;
+      const a = startAng + Math.sin(t * 4.5 + i) * 0.22 + (i % 2 === 0 ? 0.18 : -0.18) * t;
+      const py = startY - t * (0.18 + rng() * 0.16);
+      const pr = 1.052 + (rng() - 0.5) * 0.004;
+      pts.push(new THREE.Vector3(Math.cos(a) * pr, Math.max(0.37, py), Math.sin(a) * pr));
+    }
+    const rGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.0045 + rng() * 0.0035, 5, false);
+    const rMesh = new THREE.Mesh(rGeo, rootMat);
+    rootsGroup.add(rMesh);
+  }
+  soilVolumeGroup.add(rootsGroup);
+
+  // 3. Sculpted High-Res Organic Forest Floor Top Surface (segR=48, segA=96)
+  const segR = 48;
+  const segA = 96;
   const topGeo = new THREE.BufferGeometry();
   const positions = [];
   const uvs = [];
@@ -173,64 +261,61 @@ export function buildTerrainAndHardscape(scene, textures) {
   });
   const floorMesh = new THREE.Mesh(topGeo, floorMat);
   floorMesh.receiveShadow = true;
-  group.add(floorMesh);
+  soilVolumeGroup.add(floorMesh);
 
-  // 4. 3D Fine Dirt & Organic Substrate Granule Simulation (1,400 micro-crumbs, humus clods, bark chips, charcoal, perlite)
-  const dirtCount = 1400;
-  const dirtGeo = new THREE.DodecahedronGeometry(0.014, 0);
+  // 4. 3D Coarse Granular Soil Substrate (2,400 multi-scale rounded organic humus clods, peat, bark & sand)
+  const dirtCount = 2400;
+  const dirtGeo = new THREE.IcosahedronGeometry(0.011, 1);
   const dirtMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.92,
-    metalness: 0.02,
+    roughness: 0.95,
+    metalness: 0.01,
   });
   const dirtMesh = new THREE.InstancedMesh(dirtGeo, dirtMat, dirtCount);
+  dirtMesh.castShadow = true;
   dirtMesh.receiveShadow = true;
   const dirtMeta = [];
 
   for (let i = 0; i < dirtCount; i++) {
-    const isRimCrumbs = i >= 1220;
+    const isRimCrumbs = i >= 2100;
     let dx, dz, dy;
     if (isRimCrumbs) {
-      // Crumbs nestled cleanly along top inner soil rim (never protruding outside 1.06)
       const ang = rng() * Math.PI * 2;
-      const rad = 0.97 + rng() * 0.045;
+      const rad = 0.95 + rng() * 0.068;
       dx = Math.cos(ang) * rad;
       dz = Math.sin(ang) * rad;
       dy = terrainHeight(dx, dz) + 0.003;
     } else {
       const ang = rng() * Math.PI * 2;
-      const rad = 0.06 + Math.sqrt(rng()) * 0.95;
+      const rad = 0.04 + Math.sqrt(rng()) * 0.96;
       dx = Math.cos(ang) * rad;
       dz = Math.sin(ang) * rad;
-      dy = terrainHeight(dx, dz) + 0.004 + rng() * 0.005;
+      dy = terrainHeight(dx, dz) + 0.003 + rng() * 0.006;
     }
 
     dummy.position.set(dx, dy, dz);
     dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
     const kindRoll = rng();
-    let sx = 0.55 + rng() * 0.95;
-    let sy = 0.42 + rng() * 0.65;
-    let sz = 0.55 + rng() * 0.95;
+    const clumpBoost = kindRoll < 0.18 ? 1.35 : 1.0;
+    let sx = (0.55 + rng() * 0.85) * clumpBoost;
+    let sy = (0.42 + rng() * 0.62) * clumpBoost;
+    let sz = (0.55 + rng() * 0.85) * clumpBoost;
     const baseColor = new THREE.Color();
 
-    if (kindRoll < 0.68) {
-      // Dark rich humus crumb / soil clod
-      baseColor.setHSL(0.07 + rng() * 0.03, 0.35 + rng() * 0.16, 0.11 + rng() * 0.09);
-    } else if (kindRoll < 0.82) {
-      // Elongated tan pine-bark chip
-      sx *= 1.5;
-      sy *= 0.45;
-      baseColor.setHSL(0.065 + rng() * 0.02, 0.40 + rng() * 0.15, 0.20 + rng() * 0.10);
-    } else if (kindRoll < 0.94) {
-      // Matte crushed horticultural charcoal fleck
-      sx *= 0.9;
-      baseColor.setHSL(0.6, 0.05, 0.06 + rng() * 0.05);
+    if (kindRoll < 0.72) {
+      baseColor.setHSL(0.07 + rng() * 0.025, 0.34 + rng() * 0.14, 0.045 + rng() * 0.065);
+    } else if (kindRoll < 0.86) {
+      sx *= 1.45;
+      sy *= 0.42;
+      baseColor.setHSL(0.065 + rng() * 0.02, 0.36 + rng() * 0.14, 0.11 + rng() * 0.07);
+    } else if (kindRoll < 0.96) {
+      sx *= 0.90;
+      baseColor.setHSL(0.6, 0.04, 0.03 + rng() * 0.04);
     } else {
-      // Tiny porous white perlite grain
-      sx *= 0.65;
-      sy *= 0.65;
-      sz *= 0.65;
-      baseColor.setHSL(0.1, 0.1, 0.68 + rng() * 0.12);
+      sx *= 0.48;
+      sy *= 0.48;
+      sz *= 0.48;
+      baseColor.setHSL(0.1, 0.10, 0.45 + rng() * 0.12);
     }
 
     dummy.scale.set(sx, sy, sz);
@@ -240,7 +325,7 @@ export function buildTerrainAndHardscape(scene, textures) {
     dirtMeta.push({ yNorm: Math.min(1, Math.max(0, (dy - 0.72) / 0.25)), baseColor, isPerlite: kindRoll >= 0.94 });
   }
   dirtMesh.instanceColor.needsUpdate = true;
-  group.add(dirtMesh);
+  soilVolumeGroup.add(dirtMesh);
 
   // 5. Layered Slate / River Stones nestled into the terrain
   const stoneMat = new THREE.MeshStandardMaterial({
@@ -421,7 +506,30 @@ export function buildTerrainAndHardscape(scene, textures) {
     litterMesh.setColorAt(i, cTmp);
   }
   litterMesh.instanceColor.needsUpdate = true;
-  group.add(litterMesh);
+  soilVolumeGroup.add(litterMesh);
+
+  const detachableHardscape = [];
+  for (let i = 0; i < proceduralRocks.children.length; i++) {
+    const rObj = proceduralRocks.children[i];
+    detachableHardscape.push({
+      id: `proc_rock_${i}`,
+      obj: rObj,
+      parent: proceduralRocks,
+      origPos: rObj.position.clone(),
+      origQuat: rObj.quaternion.clone(),
+      radius: boulderColliders[i]?.r || 0.16,
+      mass: 0.75,
+    });
+  }
+  detachableHardscape.push({
+    id: 'proc_wood',
+    obj: proceduralWood,
+    parent: group,
+    origPos: proceduralWood.position.clone(),
+    origQuat: proceduralWood.quaternion.clone(),
+    radius: 0.22,
+    mass: 0.55,
+  });
 
   const woodColliders = [];
   const sampleWoodColliders = (curve, rBase, rTip, count) => {
@@ -443,18 +551,29 @@ export function buildTerrainAndHardscape(scene, textures) {
 
   return {
     group,
+    soilVolumeGroup,
     floorMesh,
     proceduralRocks,
     proceduralWood,
     rockSpecs,
     boulderColliders,
     woodColliders,
+    detachableHardscape,
     mainCurve,
     twigCurve: forkCurveA,
     strataMat,
     floorMat,
     dirtMesh,
     dirtMeta,
+    setSoilFillFrac(frac) {
+      const f = Math.max(0, Math.min(1, frac));
+      soilVolumeGroup.visible = f > 0.03;
+      if (f > 0.03) {
+        const sy = Math.max(0.05, f);
+        soilVolumeGroup.scale.set(1, sy, 1);
+        soilVolumeGroup.position.y = 0.065 * (1 - sy);
+      }
+    },
     update(simState) {
       const layers = simState.soilLayerThetaEff;
       const topWet = layers ? layers[0] : Math.min(1, Math.max(0, simState.soilThetaEff));

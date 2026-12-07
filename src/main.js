@@ -51,8 +51,16 @@ try {
 
   sceneManager.setInteractionHooks({
     onToggleLid: () => {
+      if (sceneManager.physics.glassState === 'shattered') return;
       engine.toggleLid();
+      sceneManager.sound.playCorkPop();
       hud.syncControlsFromState();
+    },
+    onForceUnsealed: () => {
+      if (engine.state.sealed) {
+        engine.state.sealed = false;
+        hud.syncControlsFromState();
+      }
     },
     onStartle: (intensity) => {
       engine.ecology.startleSpringtails(intensity);
@@ -107,10 +115,25 @@ try {
       get pebbleCount() {
         return sceneManager.physics.pebbles.length;
       },
+      get glassState() {
+        return sceneManager.physics.glassState;
+      },
+      get soilFillFrac() {
+        return sceneManager.physics.soilFillFrac;
+      },
+      get spilledCount() {
+        return sceneManager.physics.spilledDirt.length + sceneManager.physics.spilledLeca.length;
+      },
+      get shardCount() {
+        return sceneManager.physics.glassShards.length;
+      },
       tapJar: () => sceneManager.tapJarCenter(),
       shakeJar: () => sceneManager.shakeJar(),
+      flipAndPour: () => sceneManager.flipAndPourJar(),
+      smashJar: () => sceneManager.smashJar(),
+      rebuildJar: () => sceneManager.rebuildJar(),
       dropObject: (kind = 'random') => handleDropObject(kind),
-      resetJarPose: () => sceneManager.resetJarPose(),
+      resetJarPose: () => sceneManager.rebuildJar(),
       setInteractMode: (mode) => hud.setInteractMode(mode),
     },
     getPerfStats: () => sceneManager.getPerfStats(),

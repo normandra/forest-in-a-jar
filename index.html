@@ -18,18 +18,20 @@
         "./src/sim/biogeochemistry.js": "./src/sim/biogeochemistry.js?v=6",
         "./src/sim/ecology.js": "./src/sim/ecology.js?v=11",
         "./src/sim/EcosystemEngine.js": "./src/sim/EcosystemEngine.js?v=7",
-        "./src/sim/JarPhysics.js": "./src/sim/JarPhysics.js?v=12",
-        "./src/render/textures.js": "./src/render/textures.js?v=10",
-        "./src/render/environment.js": "./src/render/environment.js?v=15",
-        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=13",
-        "./src/render/flora.js": "./src/render/flora.js?v=15",
+        "./src/sim/JarPhysics.js": "./src/sim/JarPhysics.js?v=19",
+        "./src/render/textures.js": "./src/render/textures.js?v=18",
+        "./src/render/environment.js": "./src/render/environment.js?v=18",
+        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=18",
+        "./src/render/flora.js": "./src/render/flora.js?v=19",
         "./src/render/microfauna.js": "./src/render/microfauna.js?v=10",
-        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=16",
-        "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=11",
-        "./src/render/PhotorealismLoader.js": "./src/render/PhotorealismLoader.js?v=16",
+        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=18",
+        "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=18",
+        "./src/render/PhotorealismLoader.js": "./src/render/PhotorealismLoader.js?v=19",
         "./src/render/PostEffects.js": "./src/render/PostEffects.js?v=13",
-        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=13",
-        "./src/ui/HUD.js": "./src/ui/HUD.js?v=13"
+        "./src/render/GlassFracture.js": "./src/render/GlassFracture.js?v=19",
+        "./src/render/SoundFX.js": "./src/render/SoundFX.js?v=18",
+        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=19",
+        "./src/ui/HUD.js": "./src/ui/HUD.js?v=18"
       }
     }
   </script>
@@ -183,9 +185,15 @@
         </div>
         <div class="action-grid">
           <button class="act-btn" id="btn-tap" title="Tap the borosilicate jar wall">Tap Glass</button>
-          <button class="act-btn primary" id="btn-shake" title="Shake jar and disturb droplets, foliage & pebbles">Shake Jar</button>
+          <button class="act-btn primary" id="btn-shake" title="Shake jar and disturb droplets, foliage &amp; pebbles">Shake Jar</button>
+          <button class="act-btn" id="btn-flip-pour" title="Lift and invert jar to pour out soil, LECA &amp; contents">Flip &amp; Pour</button>
+          <button class="act-btn" id="btn-smash" title="Shatter glass jar and spill terrarium contents">Smash Jar</button>
           <button class="act-btn" id="btn-drop-pebble" title="Drop a loose river pebble/acorn through the neck">Drop Pebble</button>
-          <button class="act-btn" id="btn-center-jar" title="Re-center jar upright on coaster">Center Jar</button>
+          <button class="act-btn" id="btn-center-jar" title="Rebuild intact jar and re-seat contents">Rebuild Jar</button>
+        </div>
+        <div class="toggle-row">
+          <label for="chk-sound">Glass &amp; Soil Audio Foley</label>
+          <input type="checkbox" id="chk-sound" checked />
         </div>
       </section>
 
@@ -250,6 +258,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=16"></script>
+  <script type="module" src="./src/main.js?v=19"></script>
 </body>
 </html>

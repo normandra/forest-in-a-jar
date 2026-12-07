@@ -77,14 +77,18 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   tableMesh.receiveShadow = true;
   scene.add(tableMesh);
 
-  // Subtle dark cork/felt coaster pad + warm soft glass caustic glow on walnut tabletop
-  const coaster = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.18, 1.21, 0.025, 48),
-    new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.92, metalness: 0.0 })
-  );
-  coaster.position.y = -0.012;
-  coaster.receiveShadow = true;
-  scene.add(coaster);
+  // Grounded soft ambient contact shadow beneath the glass jar (tracks jar movement & fades when lifted/shattered)
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    map: textures.particleSprite,
+    color: 0x050302,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+  });
+  const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(1.42, 48), contactShadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.002;
+  scene.add(contactShadow);
 
   const causticMat = new THREE.MeshBasicMaterial({
     map: textures.particleSprite,
@@ -220,6 +224,17 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     moteSeed,
     tableMesh,
     tableMat,
+    contactShadow,
+    updateContactShadow(physState) {
+      if (!physState) return;
+      const jp = physState.jarPos;
+      contactShadow.visible = physState.glassState !== 'shattered';
+      contactShadow.position.set(jp.x, 0.002, jp.z);
+      const lift = Math.max(0, jp.y);
+      contactShadowMat.opacity = Math.max(0.08, 0.62 * Math.exp(-lift * 1.4));
+      const s = 1.0 + Math.min(0.45, lift * 0.35);
+      contactShadow.scale.set(s, s, 1);
+    },
     setHdriEnvironment(nextEnvRT, nextBgTex) {
       if (!nextEnvRT || !nextEnvRT.texture) return;
       if (activeEnvRT && activeEnvRT !== envRT && activeEnvRT !== nextEnvRT) {

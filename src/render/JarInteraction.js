@@ -51,11 +51,19 @@ export class JarInteraction {
     this._onDown = this._handleDown.bind(this);
     this._onMove = this._handleMove.bind(this);
     this._onUp = this._handleUp.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
 
     this.domElement.addEventListener('pointerdown', this._onDown);
+    this.domElement.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('pointermove', this._onMove);
     window.addEventListener('pointerup', this._onUp);
     window.addEventListener('pointercancel', this._onUp);
+  }
+
+  _handleWheel(e) {
+    if (!this._activeGrab) return;
+    e.preventDefault();
+    this.physics.adjustGrabTilt(e.deltaY * 0.003);
   }
 
   setMode(mode) {
@@ -222,6 +230,7 @@ export class JarInteraction {
 
   dispose() {
     this.domElement.removeEventListener('pointerdown', this._onDown);
+    this.domElement.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('pointermove', this._onMove);
     window.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('pointercancel', this._onUp);

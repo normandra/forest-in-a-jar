@@ -156,15 +156,16 @@ export function buildFlora(scene, textures, hardscape) {
   scene.add(group);
   const rng = createRng(2027);
 
-  // --- 1. Velvet Cushion Moss Domes + ~3,600 Instanced Velvety Gametophyte Sprigs + Sporophytes ---
-  const mossCushionMat = createSubsurfaceFoliageMaterial(
-    {
-      color: 0x163d14,
-      normalMap: textures.floorNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.92,
-    }
-  );
+  // --- 1. Displaced Lumpy Dark-Peat Moss Mounds + ~3,800 Velvety Gametophyte Sprigs + Sporophytes ---
+  const mossCushionMat = new THREE.MeshStandardMaterial({
+    color: 0x162211,
+    map: textures.floorMap,
+    normalMap: textures.floorNormal,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughness: 0.97,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  });
   const cushionCenters = [
     { x: -0.34, z: -0.22, rx: 0.46, ry: 0.115, rz: 0.38 },
     { x: -0.18, z: 0.34, rx: 0.36, ry: 0.088, rz: 0.30 },
@@ -172,14 +173,30 @@ export function buildFlora(scene, textures, hardscape) {
     { x: 0.06, z: -0.44, rx: 0.32, ry: 0.082, rz: 0.27 },
   ];
 
-  for (const c of cushionCenters) {
-    const geo = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  const mossCushionGroup = new THREE.Group();
+  group.add(mossCushionGroup);
+  for (let ci = 0; ci < cushionCenters.length; ci++) {
+    const c = cushionCenters[ci];
+    const geo = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
     geo.scale(c.rx, c.ry, c.rz);
+    const pos = geo.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      const px = pos.getX(k);
+      const py = pos.getY(k);
+      const pz = pos.getZ(k);
+      const ang = Math.atan2(pz, px);
+      const lobe = 1.0 + 0.22 * Math.sin(ang * 3 + ci * 1.7) + 0.13 * Math.cos(ang * 5 - ci * 1.1);
+      const lump =
+        0.016 * Math.sin(px * 18.0 + ci) * Math.cos(pz * 18.0 - ci) +
+        0.009 * Math.sin((px + pz) * 32.0);
+      pos.setXYZ(k, px * lobe, Math.max(0, py + lump * Math.min(1, py * 12)), pz * lobe);
+    }
+    geo.computeVertexNormals();
     const dome = new THREE.Mesh(geo, mossCushionMat);
-    dome.position.set(c.x, terrainHeight(c.x, c.z) - 0.015, c.z);
+    dome.position.set(c.x, terrainHeight(c.x, c.z) - 0.036, c.z);
     dome.receiveShadow = true;
     dome.castShadow = true;
-    group.add(dome);
+    mossCushionGroup.add(dome);
   }
 
   function mossSurfaceY(x, z) {
@@ -574,6 +591,7 @@ export function buildFlora(scene, textures, hardscape) {
   const photoFernPivots = [];
   const photoCalatheaPivots = [];
   const photoFoliageMats = [];
+  const detachableFlora = [];
   let swayX = 0;
   let swayZ = 0;
   let swayVelX = 0;
@@ -582,6 +600,15 @@ export function buildFlora(scene, textures, hardscape) {
   return {
     group,
     mossSurfaceY,
+    mossCushionGroup,
+    sporoGroup,
+    photoMossGroup,
+    mossTufts,
+    vineGroup,
+    pepMesh,
+    mushroomGroup,
+    moldMesh,
+    detachableFlora,
     registerPhotogrammetryFlora({ ferns = null, calathea = null, mossMeshes = null, materials = null } = {}) {
       if (ferns && ferns.length > 0) {
         photoFernPivots.length = 0;
@@ -589,6 +616,15 @@ export function buildFlora(scene, textures, hardscape) {
         for (const f of ferns) {
           photoFernGroup.add(f.root);
           photoFernPivots.push(f);
+          detachableFlora.push({
+            id: f.id || `fern_${detachableFlora.length}`,
+            obj: f.root,
+            parent: photoFernGroup,
+            origPos: f.root.position.clone(),
+            origQuat: f.root.quaternion.clone(),
+            radius: 0.16,
+            mass: 0.25,
+          });
         }
         fernGroup.visible = false;
       }
@@ -598,6 +634,15 @@ export function buildFlora(scene, textures, hardscape) {
         for (const c of calathea) {
           photoCalatheaGroup.add(c.root);
           photoCalatheaPivots.push(c);
+          detachableFlora.push({
+            id: c.id || `calathea_${detachableFlora.length}`,
+            obj: c.root,
+            parent: photoCalatheaGroup,
+            origPos: c.root.position.clone(),
+            origQuat: c.root.quaternion.clone(),
+            radius: 0.14,
+            mass: 0.22,
+          });
         }
         fittoniaGroup.visible = false;
       }
@@ -606,7 +651,6 @@ export function buildFlora(scene, textures, hardscape) {
         for (const m of mossMeshes) {
           photoMossGroup.add(m);
         }
-        mossTufts.visible = false;
       }
       if (materials && materials.length > 0) {
         for (const mat of materials) {
@@ -684,15 +728,14 @@ export function buildFlora(scene, textures, hardscape) {
         pf.pivot.rotation.z = (swayX * Math.cos(pf.yaw) + swayZ * Math.sin(pf.yaw)) * 0.45;
       }
 
-      // Moss hydration lushness & thickness (deep dark Icelandic woodland base under 3D moss tufts)
+      // Moss hydration lushness & thickness (deep dark Icelandic peat base under micro-sprigs + 3D moss_01)
       const mossHyd = Math.min(1, simState.mossWaterG / Math.max(25, simState.mossC * 7.5));
       const mossThick = Math.max(0.6, Math.min(1.25, 0.72 + (simState.mossC / 6.1) * 0.28));
       mossCushionMat.color.setRGB(
-        0.022 + (1 - mossHyd) * 0.032,
-        0.068 + mossHyd * 0.028,
-        0.018 + (1 - mossHyd) * 0.010
+        0.06 + (1 - mossHyd) * 0.03,
+        0.10 + mossHyd * 0.04,
+        0.045
       );
-      mossTufts.visible = photoMossGroup.children.length === 0;
       sporoGroup.scale.y = 0.7 + mossHyd * 0.35;
       mossTufts.scale.y = mossThick;
       photoMossGroup.scale.y = mossThick;

@@ -2,7 +2,7 @@
 
 A real-time WebGL2 / Three.js **closed-terrarium ecosystem simulation** coupling state-of-the-art procedural graphics with mass-conserving thermodynamics, soil hydrology, plant biochemistry, and agent-based microfauna ecology.
 
-> Live Demo (GitHub Pages): *(Updating upon deployment)*
+> **Live Simulation (GitHub Pages):** https://normandra.github.io/forest-in-a-jar/
 
 ## State-of-the-Art Physics & Biology Engine (`src/sim/`)
 

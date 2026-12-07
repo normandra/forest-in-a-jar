@@ -177,23 +177,23 @@ export function buildFlora(scene, textures, hardscape) {
   group.add(mossCushionGroup);
   for (let ci = 0; ci < cushionCenters.length; ci++) {
     const c = cushionCenters[ci];
-    const geo = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
-    geo.scale(c.rx, c.ry, c.rz);
+    const geo = new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    geo.scale(c.rx * 0.78, c.ry * 0.92, c.rz * 0.78);
     const pos = geo.attributes.position;
     for (let k = 0; k < pos.count; k++) {
       const px = pos.getX(k);
       const py = pos.getY(k);
       const pz = pos.getZ(k);
       const ang = Math.atan2(pz, px);
-      const lobe = 1.0 + 0.22 * Math.sin(ang * 3 + ci * 1.7) + 0.13 * Math.cos(ang * 5 - ci * 1.1);
+      const lobe = 1.0 + 0.14 * Math.sin(ang * 3 + ci * 1.7) + 0.08 * Math.cos(ang * 5 - ci * 1.1);
       const lump =
-        0.016 * Math.sin(px * 18.0 + ci) * Math.cos(pz * 18.0 - ci) +
-        0.009 * Math.sin((px + pz) * 32.0);
+        0.014 * Math.sin(px * 18.0 + ci) * Math.cos(pz * 18.0 - ci) +
+        0.008 * Math.sin((px + pz) * 32.0);
       pos.setXYZ(k, px * lobe, Math.max(0, py + lump * Math.min(1, py * 12)), pz * lobe);
     }
     geo.computeVertexNormals();
     const dome = new THREE.Mesh(geo, mossCushionMat);
-    dome.position.set(c.x, terrainHeight(c.x, c.z) - 0.036, c.z);
+    dome.position.set(c.x, terrainHeight(c.x, c.z) - 0.044, c.z);
     dome.receiveShadow = true;
     dome.castShadow = true;
     mossCushionGroup.add(dome);

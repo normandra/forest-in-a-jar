@@ -183,37 +183,24 @@ export function createProceduralTextures() {
           g = 13 + gran * 16 + glint;
           b = 15 + gran * 18 + glint;
         } else {
-          // Crumbly organic humus / peat / bark chips / perlite + fine hair-thin branching roots
-          ht = 0.18 + gran * 0.44 + crumb * 0.38;
-          const isPerlite = micro > 0.90 && gran > 0.58;
+          // Crumbly organic humus / peat / bark chips / perlite with crisp dark crevices
+          const micro2 = fbm2D(u * 384, v * 48.0, 2, 461, 384);
+          ht = 0.16 + gran * 0.36 + crumb * 0.30 + micro2 * 0.18;
+          const isPerlite = micro > 0.91 && gran > 0.56;
           const isBark = crumb > 0.73 && gran < 0.46;
-          const rootWave = fbm2D(u * 20, v * 2.4, 3, 499, 20);
-          const rootBranch = fbm2D(u * 40, v * 5.2, 2, 503, 40);
-          const rwDist = Math.abs(rootWave - 0.5);
-          const rbDist = Math.abs(rootBranch - 0.48);
-          const rootRaw =
-            vw > 0.25
-              ? Math.max(
-                  rwDist < 0.0055 ? 1 - rwDist / 0.0055 : 0,
-                  vw > 0.48 && rbDist < 0.0040 ? (1 - rbDist / 0.0040) * 0.70 : 0
-                )
-              : 0;
-          const rootBlend = rootRaw * rootRaw * (3 - 2 * rootRaw);
+          const moistSeam = v < 0.36 ? 0.76 + ((v - 0.16) / 0.20) * 0.24 : 1.0;
 
           if (isPerlite) {
-            r = 178; g = 172; b = 156;
+            r = 176; g = 170; b = 154;
           } else if (isBark) {
-            r = 64 + crumb * 22; g = 44 + crumb * 15; b = 28 + crumb * 10;
+            r = (60 + crumb * 22) * moistSeam;
+            g = (41 + crumb * 15) * moistSeam;
+            b = (25 + crumb * 10) * moistSeam;
           } else {
-            const darkCrevice = crumb < 0.36 ? 0.52 : 1.0;
-            r = (26 + gran * 28) * darkCrevice;
-            g = (19 + gran * 20) * darkCrevice;
-            b = (12 + gran * 13) * darkCrevice;
-          }
-          if (rootBlend > 0) {
-            r = r + (152 - r) * rootBlend;
-            g = g + (136 - g) * rootBlend;
-            b = b + (98 - b) * rootBlend;
+            const darkCrevice = crumb < 0.36 ? 0.48 : 0.85 + micro2 * 0.24;
+            r = (24 + gran * 24 + micro2 * 8) * darkCrevice * moistSeam;
+            g = (17 + gran * 18 + micro2 * 6) * darkCrevice * moistSeam;
+            b = (11 + gran * 12 + micro2 * 4) * darkCrevice * moistSeam;
           }
         }
         strataH[y * w + x] = ht;
@@ -225,6 +212,82 @@ export function createProceduralTextures() {
       }
     }
     ctx.putImageData(img, 0, 0);
+
+    // Paint smooth anti-aliased continuous branching roots + micro-specks onto soil strata
+    const rootRng = createRng(7411);
+    const drawWrappedStroke = (pts, width, color) => {
+      for (const xOff of [0, -w, w]) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x + xOff, pts[0].y);
+        for (let k = 1; k < pts.length - 1; k++) {
+          const xc = (pts[k].x + pts[k + 1].x) * 0.5 + xOff;
+          const yc = (pts[k].y + pts[k + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pts[k].x + xOff, pts[k].y, xc, yc);
+        }
+        const last = pts[pts.length - 1];
+        ctx.lineTo(last.x + xOff, last.y);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+    };
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Scatter 300 subtle fine organic specks in the upper humus horizon
+    for (let s = 0; s < 300; s++) {
+      const sx = rootRng() * w;
+      const sy = rootRng() * (h * 0.78);
+      const sr = 0.6 + rootRng() * 1.4;
+      ctx.fillStyle =
+        rootRng() > 0.72
+          ? 'rgba(135, 118, 92, 0.35)'
+          : rootRng() > 0.38
+          ? 'rgba(72, 48, 28, 0.42)'
+          : 'rgba(12, 9, 7, 0.48)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 34 continuous tapering branching root networks
+    for (let rIdx = 0; rIdx < 34; rIdx++) {
+      const startX = rootRng() * w;
+      const startY = h * (0.04 + rootRng() * 0.34);
+      const segs = 7;
+      const mainPts = [{ x: startX, y: startY }];
+      let cx = startX;
+      let cy = startY;
+      let dirX = (rootRng() - 0.5) * 34;
+      let dirY = 18 + rootRng() * 24;
+      for (let k = 0; k < segs; k++) {
+        dirX += (rootRng() - 0.5) * 36;
+        dirY = Math.max(8, dirY + (rootRng() - 0.45) * 14);
+        cx += dirX;
+        cy = Math.min(h * 0.80, cy + dirY);
+        mainPts.push({ x: cx, y: cy });
+      }
+      const baseW = 1.4 + rootRng() * 1.0;
+      drawWrappedStroke(mainPts, baseW + 2.2, 'rgba(8, 5, 3, 0.48)');
+      drawWrappedStroke(mainPts, baseW, 'rgba(166, 146, 106, 0.82)');
+
+      // 2-3 fine hair-thin rootlets branching off each main root
+      const branches = 2 + Math.floor(rootRng() * 2);
+      for (let b = 0; b < branches; b++) {
+        const anchor = mainPts[1 + Math.floor(rootRng() * (mainPts.length - 3))];
+        const bPts = [{ x: anchor.x, y: anchor.y }];
+        let bx = anchor.x;
+        let by = anchor.y;
+        const side = rootRng() > 0.5 ? 1 : -1;
+        for (let s = 0; s < 4; s++) {
+          bx += side * (12 + rootRng() * 24);
+          by = Math.min(h * 0.81, by + 10 + rootRng() * 18);
+          bPts.push({ x: bx, y: by });
+        }
+        drawWrappedStroke(bPts, 1.5, 'rgba(8, 5, 3, 0.35)');
+        drawWrappedStroke(bPts, 0.65, 'rgba(148, 128, 92, 0.70)');
+      }
+    }
   });
   const strataNormal = heightToNormalTexture(strataH, sW, sH, 4.4);
 

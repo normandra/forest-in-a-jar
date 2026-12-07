@@ -38,9 +38,9 @@ function jarRadiusAtY(y) {
 class CondensationSimulator {
   constructor(isMobile = false) {
     this.isMobile = isMobile;
-    this.maxDrops = isMobile ? 240 : 440;
-    this.fogW = 96;
-    this.fogH = 48;
+    this.maxDrops = isMobile ? 340 : 680;
+    this.fogW = 192;
+    this.fogH = 96;
     this.fog = new Float32Array(this.fogW * this.fogH);
 
     // Alpha-only mist veil canvas texture (white RGB + alpha fog intensity)
@@ -58,12 +58,12 @@ class CondensationSimulator {
     // Seed initial droplets in normalized cylindrical coords:
     // u in [0,1) azimuth, y in [0.92, 2.46] height along clear upper jar wall
     this.droplets = [];
-    const initCount = Math.round(this.maxDrops * 0.55);
+    const initCount = Math.round(this.maxDrops * 0.65);
     for (let i = 0; i < initCount; i++) {
       this.droplets.push({
         u: Math.random(),
         y: 0.96 + Math.random() * 1.46,
-        r: 0.006 + Math.random() * 0.011,
+        r: 0.0028 + Math.random() * 0.0075,
         vy: 0,
       });
     }
@@ -82,7 +82,7 @@ class CondensationSimulator {
     const sunClearing = Math.max(0, (simState.glassSunTempC - simState.dewPointC) * 0.35);
     const dt = Math.min(0.05, dtReal);
     const shakeMag = physState ? Math.min(1.5, Math.max(0, physState.shakeMag || 0)) : 0;
-    const slideThresh = Math.max(0.009, 0.021 - shakeMag * 0.0085);
+    const slideThresh = Math.max(0.0085, 0.0145 - shakeMag * 0.0055);
 
     // 1. Update directional micro-fog grid
     const fw = this.fogW;
@@ -184,7 +184,7 @@ class CondensationSimulator {
             const dy = a.y - b.y;
             const sumR = (a.r + b.r) * 1.15;
             if (dx * dx + dy * dy < sumR * sumR) {
-              a.r = Math.min(0.036, Math.hypot(a.r, b.r));
+              a.r = Math.min(0.0175, Math.hypot(a.r, b.r));
               a.vy = Math.max(a.vy, b.vy);
               b.r = 0; // mark dead for single linear compaction
             }
@@ -377,28 +377,41 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   baseRimMesh.renderOrder = 3;
   group.add(baseRimMesh);
 
-  // 1B. 3D Branching Stress-Crack Lines on Glass Wall (shown when glassState === 'cracked')
+  // 1B. 3D Spiderweb Glass Fracture Lines (18 jagged rays + 3 concentric spiderweb rings)
   const crackGroup = new THREE.Group();
   const crackMat = new THREE.LineBasicMaterial({
-    color: 0xe6f8ff,
+    color: 0xeaf9ff,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
   });
   const crackCenterY = 1.42;
-  for (let b = 0; b < 14; b++) {
-    const dirAng = (b / 14) * Math.PI * 2 + (b % 2) * 0.14;
-    const len = 0.35 + ((b * 37) % 10) * 0.065;
+  for (let b = 0; b < 18; b++) {
+    const dirAng = (b / 18) * Math.PI * 2 + (b % 2) * 0.12;
+    const len = 0.34 + ((b * 37) % 11) * 0.068;
     const pts = [];
-    for (let s = 0; s <= 6; s++) {
-      const f = s / 6;
-      const wigg = s === 0 ? 0 : Math.sin(b * 3.1 + s * 2.7) * 0.035 * f;
-      const cy = Math.max(0.18, Math.min(2.52, crackCenterY + Math.sin(dirAng) * len * f + wigg));
-      const cAng = Math.cos(dirAng) * (len / 1.12) * f * 0.82 + wigg * 0.5;
+    for (let s = 0; s <= 7; s++) {
+      const f = s / 7;
+      const wigg = s === 0 ? 0 : Math.sin(b * 3.1 + s * 2.9) * 0.042 * f;
+      const cy = Math.max(0.16, Math.min(2.55, crackCenterY + Math.sin(dirAng) * len * f + wigg));
+      const cAng = Math.cos(dirAng) * (len / 1.12) * f * 0.84 + wigg * 0.55;
       const cr = jarRadiusAtY(cy) + 0.005;
       pts.push(new THREE.Vector3(Math.sin(cAng) * cr, cy, Math.cos(cAng) * cr));
     }
     const cGeo = new THREE.BufferGeometry().setFromPoints(pts);
     crackGroup.add(new THREE.Line(cGeo, crackMat));
+  }
+  for (const ringR of [0.16, 0.34, 0.56]) {
+    const ringPts = [];
+    for (let s = 0; s <= 24; s++) {
+      const a = (s / 24) * Math.PI * 2;
+      const jag = 1.0 + Math.sin(a * 5.0 + ringR * 9.0) * 0.14;
+      const rr = ringR * jag;
+      const cy = Math.max(0.20, Math.min(2.48, crackCenterY + Math.sin(a) * rr * 0.88));
+      const cAng = Math.cos(a) * (rr / 1.12) * 0.84;
+      const cr = jarRadiusAtY(cy) + 0.005;
+      ringPts.push(new THREE.Vector3(Math.sin(cAng) * cr, cy, Math.cos(cAng) * cr));
+    }
+    crackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts), crackMat));
   }
   crackGroup.visible = false;
   crackGroup.renderOrder = 6;
@@ -452,16 +465,15 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec3 V = normalize(vViewDirW + vec3(1e-5));
         vec3 L = normalize(uSunDir + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        // Glassy Fresnel rim around droplet edge
-        float fresnel = pow(max(0.0001, 1.0 - ndv), 2.3);
-        // Crisp sunlit specular sparkle + secondary sky bounce
+        // Delicate outer water-bead Fresnel + internal lens refraction contrast
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 2.8) * 0.34;
+        float upperDark = smoothstep(0.10, 0.72, N.y) * 0.38;
+        float lowerCaustic = smoothstep(-0.08, -0.78, N.y) * 0.72;
         vec3 H = normalize(L + V);
-        float spec = pow(max(0.0001, dot(N, H)), 96.0);
-        // Subtle lower-edge refractive lens shading
-        float lowerShade = smoothstep(0.3, -0.6, N.y) * 0.25;
-        vec3 baseTint = mix(vec3(0.10, 0.18, 0.16), vec3(0.75, 0.92, 0.96), fresnel);
-        vec3 col = baseTint + vec3(1.0, 0.98, 0.92) * spec * 1.45;
-        float alpha = clamp(fresnel * 0.62 + spec * 0.95 + lowerShade * 0.35 + 0.06, 0.0, 0.92);
+        float spec = pow(max(0.0001, dot(N, H)), 180.0) * 1.9;
+        vec3 baseTint = mix(vec3(0.06, 0.11, 0.10), vec3(0.84, 0.95, 0.96), clamp(fresnel + lowerCaustic * 0.75, 0.0, 1.0));
+        vec3 col = baseTint * (1.0 - upperDark * 0.55) + vec3(1.0, 0.99, 0.95) * spec;
+        float alpha = clamp(fresnel * 0.36 + lowerCaustic * 0.38 + upperDark * 0.28 + spec * 0.95, 0.0, 0.94);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -627,8 +639,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
           dummy.position.set(x, d.y, z);
           lookTarget.set(x * 2, d.y, z * 2);
           dummy.lookAt(lookTarget);
-          const stretch = 1.0 + Math.min(0.65, d.vy * 1.4);
-          dummy.scale.set(d.r, d.r * stretch, d.r * 0.55);
+          const stretch = d.vy > 0.015 ? 1.0 + Math.min(0.65, d.vy * 1.8) : 1.0;
+          dummy.scale.set(d.r, d.r * stretch, d.r * 0.58);
           dummy.updateMatrix();
           dropMesh.setMatrixAt(i, dummy.matrix);
         }

@@ -115,6 +115,7 @@ export class JarPhysics {
     this._flipGraceTimer = 0;
     this._pourCooldown = 0;
     this._impactCooldown = 0;
+    this._tapStress = 0;
     this._pendingStartle = 0;
     this._rngState = 48271;
 
@@ -532,6 +533,16 @@ export class JarPhysics {
 
     this.state.shakeMag = Math.min(1.5, this.state.shakeMag + 0.78);
     this._pendingStartle = Math.max(this._pendingStartle, 0.85);
+    this._tapStress += 1.05;
+    if (this.glassState === 'intact' && this._tapStress >= 2.6) {
+      this.glassState = 'cracked';
+      this.glassIntegrity = 0.45;
+      this.crackAngle = Math.atan2(nx, nz || 0.5);
+      this.state.glassState = 'cracked';
+      this.state.glassIntegrity = 0.45;
+      this.state.crackAngle = this.crackAngle;
+      this.state.events.cracked = true;
+    }
     this._wakeInternal();
     return 0.85;
   }
@@ -555,6 +566,7 @@ export class JarPhysics {
     this._flipGraceTimer = 0.55;
     this._shakeTimer = 0;
     this._grabActive = false;
+    this._tapStress = 0;
     this._pendingStartle = 1.0;
     if (this.jarBody) this.jarBody.wakeUp();
     this._wakeInternal();
@@ -623,6 +635,28 @@ export class JarPhysics {
         quat: { ...wq },
         body,
       });
+    }
+
+    if (fromMouth && neckOff) {
+      const origin = {
+        x: this.state.jarPos.x + neckOff.x,
+        y: Math.max(0.18, this.state.jarPos.y + neckOff.y),
+        z: this.state.jarPos.z + neckOff.z,
+      };
+      for (let k = 0; k < 14; k++) {
+        this._spawnSpilledClod(
+          origin,
+          { x: (this._rand() - 0.5) * 1.15, y: -0.5 - this._rand() * 0.9, z: (this._rand() - 0.5) * 1.15 },
+          false
+        );
+      }
+      for (let k = 0; k < 8; k++) {
+        this._spawnSpilledClod(
+          origin,
+          { x: (this._rand() - 0.5) * 1.25, y: -0.6 - this._rand() * 0.9, z: (this._rand() - 0.5) * 1.25 },
+          true
+        );
+      }
     }
   }
 
@@ -734,6 +768,7 @@ export class JarPhysics {
     this._flipGraceTimer = 0;
     this._shakeTimer = 0;
     this._grabActive = false;
+    this._tapStress = 0;
 
     if (this._lastSealed) {
       this.setSealed(false);
@@ -893,6 +928,7 @@ export class JarPhysics {
     this._shakeTimer = 0;
     this._flipTimer = 0;
     this._flipGraceTimer = 0;
+    this._tapStress = 0;
     this.state.jarPos = { x: 0, y: 0, z: 0 };
     this.state.jarQuat = { x: 0, y: 0, z: 0, w: 1 };
     this.state.localAccel = { x: 0, y: 0, z: 0 };
@@ -1043,6 +1079,7 @@ export class JarPhysics {
     if (this._impactCooldown > 0) this._impactCooldown = Math.max(0, this._impactCooldown - dt);
     if (this._pourCooldown > 0) this._pourCooldown = Math.max(0, this._pourCooldown - dt);
     if (this._flipGraceTimer > 0) this._flipGraceTimer = Math.max(0, this._flipGraceTimer - dt);
+    if (this._tapStress > 0) this._tapStress = Math.max(0, this._tapStress - dt * 0.55);
 
     // 1. Detect slam impact deceleration near walnut tabletop (suppressed during automated Flip & Pour)
     if (
@@ -1071,7 +1108,7 @@ export class JarPhysics {
 
     // 2. Pour soil clods, LECA pebbles, and uproot contents when inverted with open mouth
     const openOrBroken = !this._lastSealed || this.glassState === 'shattered';
-    if (this.glassState !== 'shattered' && openOrBroken && this.state.jarTiltDeg > 46 && this.soilFillFrac > 0.08) {
+    if (this.glassState !== 'shattered' && openOrBroken && this.state.jarTiltDeg > 46 && this.soilFillFrac > 0.03) {
       if (this._pourCooldown <= 0) {
         this._pourCooldown = 0.045;
         const pourRate = Math.min(1, (this.state.jarTiltDeg - 44) / 70);
@@ -1081,26 +1118,28 @@ export class JarPhysics {
           y: Math.max(0.18, this.state.jarPos.y + neckOff.y),
           z: this.state.jarPos.z + neckOff.z,
         };
-        const count = pourRate > 0.6 ? 4 : 2;
+        const count = pourRate > 0.5 ? 7 : 4;
         for (let i = 0; i < count; i++) {
           this._spawnSpilledClod(
             origin,
             {
-              x: (this._rand() - 0.5) * 0.9,
-              y: -0.6 - this._rand() * 0.8,
-              z: (this._rand() - 0.5) * 0.9,
+              x: (this._rand() - 0.5) * 0.95,
+              y: -0.6 - this._rand() * 0.9,
+              z: (this._rand() - 0.5) * 0.95,
             },
             false
           );
         }
-        if (this.soilFillFrac < 0.72) {
-          this._spawnSpilledClod(
-            origin,
-            { x: (this._rand() - 0.5) * 1.1, y: -0.7, z: (this._rand() - 0.5) * 1.1 },
-            true
-          );
+        if (this.soilFillFrac < 0.78) {
+          for (let l = 0; l < 2; l++) {
+            this._spawnSpilledClod(
+              origin,
+              { x: (this._rand() - 0.5) * 1.15, y: -0.75, z: (this._rand() - 0.5) * 1.15 },
+              true
+            );
+          }
         }
-        this.soilFillFrac = Math.max(0.06, this.soilFillFrac - 0.022 * pourRate);
+        this.soilFillFrac = Math.max(0.02, this.soilFillFrac - 0.036 * pourRate);
         this.state.soilFillFrac = this.soilFillFrac;
         this.state.events.spilling = true;
         if (!this.contentsDetached && this.state.jarTiltDeg > 64) {

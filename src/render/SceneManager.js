@@ -352,6 +352,7 @@ export class SceneManager {
     this.jarAssembly.quaternion.set(0, 0, 0, 1);
     this.spilledDirtMesh.count = 0;
     this.spilledLecaMesh.count = 0;
+    this.pebbleMesh.visible = true;
   }
 
   setSoundMuted(muted) {
@@ -514,6 +515,8 @@ export class SceneManager {
 
   _syncPebbleInstances() {
     const pebbles = this.physics.pebbles;
+    this.pebbleMesh.visible = !(this.physics.glassState === 'shattered' || this.physics.contentsDetached);
+    if (!this.pebbleMesh.visible) return;
     const count = Math.min(this.maxPebbles, pebbles.length);
     this.pebbleMesh.count = count;
     const d = this._pDummy;
@@ -634,6 +637,7 @@ export class SceneManager {
     this.hardscape.update(simState);
     this.flora.update(simState, this.env.sunLight.position, elapsedReal, engine.ecology, physState, dtReal);
     this.microfauna.update(engine.ecology, elapsedReal);
+    this._syncAttachedFlora(physState);
     this.jar.update(simState, dtReal, this.env.sunLight.position, physState);
     this.photorealism.updateWetness(simState);
     this.interaction.update(dtReal);

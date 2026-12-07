@@ -95,20 +95,22 @@ export function buildTerrainAndHardscape(scene, textures) {
   soilVolumeGroup.add(baseDisc);
 
   // 2. Dense Multi-Tone 3D LECA Expanded Clay Drainage Pebbles packed cleanly between core (0.96) and glass (1.07)
-  const lecaCount = 480;
+  const lecaCount = 640;
   const lecaGeo = new THREE.DodecahedronGeometry(0.029, 1);
   const lecaMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.82,
+    normalMap: textures.floorNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.84,
     metalness: 0.02,
   });
   const lecaMesh = new THREE.InstancedMesh(lecaGeo, lecaMat, lecaCount);
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
   for (let i = 0; i < lecaCount; i++) {
-    const ang = (i / lecaCount) * Math.PI * 2 * 6 + rng() * 0.25;
-    const rad = 0.97 + rng() * 0.065;
-    const py = 0.082 + rng() * 0.200;
+    const ang = (i / lecaCount) * Math.PI * 2 * 7 + rng() * 0.25;
+    const rad = 0.965 + rng() * 0.072;
+    const py = 0.076 + rng() * 0.208;
     dummy.position.set(Math.cos(ang) * rad, py, Math.sin(ang) * rad);
     dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
     const sx = 0.78 + rng() * 0.45;
@@ -117,7 +119,8 @@ export function buildTerrainAndHardscape(scene, textures) {
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     lecaMesh.setMatrixAt(i, dummy.matrix);
-    cTmp.setHSL(0.038 + rng() * 0.032, 0.42 + rng() * 0.16, 0.20 + rng() * 0.14);
+    const wetDark = py < 0.17 ? 0.68 : 1.0;
+    cTmp.setHSL(0.025 + rng() * 0.032, 0.42 + rng() * 0.22, (0.11 + rng() * 0.14) * wetDark);
     lecaMesh.setColorAt(i, cTmp);
   }
   lecaMesh.instanceColor.needsUpdate = true;
@@ -580,7 +583,7 @@ export function buildTerrainAndHardscape(scene, textures) {
       const bulkWet = Math.min(1, Math.max(0, simState.soilThetaEff));
       const darkTop = 1.0 - topWet * 0.52;
 
-      floorMat.color.setRGB(darkTop, darkTop, darkTop * 0.96);
+      floorMat.color.setRGB(0.46 * darkTop, 0.35 * darkTop, 0.25 * darkTop);
       floorMat.roughness = 0.94 - topWet * 0.46;
       strataMat.roughness = 0.92 - bulkWet * 0.42;
 

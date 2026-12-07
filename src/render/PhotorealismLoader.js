@@ -476,7 +476,7 @@ export class PhotorealismLoader {
 
       const instancedMoss = [];
       const mats = [];
-      const totalTufts = this.isMobile ? 260 : 680;
+      const totalTufts = this.isMobile ? 280 : 760;
       const perVariant = Math.floor(totalTufts / meshes.length);
       const dummy = new THREE.Object3D();
 

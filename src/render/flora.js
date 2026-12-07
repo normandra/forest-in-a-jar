@@ -567,6 +567,13 @@ export function buildFlora(scene, textures, hardscape) {
   const foliageMats = [mossCushionMat, mossTuftMat, fernMat, fittoniaMat, vineLeafMat, pepMat];
   const healthyEmit = new THREE.Color(0x215216);
   const chloroticEmit = new THREE.Color(0x3a3b12);
+  const photoFernGroup = new THREE.Group();
+  const photoCalatheaGroup = new THREE.Group();
+  const photoMossGroup = new THREE.Group();
+  group.add(photoFernGroup, photoCalatheaGroup, photoMossGroup);
+  const photoFernPivots = [];
+  const photoCalatheaPivots = [];
+  const photoFoliageMats = [];
   let swayX = 0;
   let swayZ = 0;
   let swayVelX = 0;
@@ -575,6 +582,43 @@ export function buildFlora(scene, textures, hardscape) {
   return {
     group,
     mossSurfaceY,
+    registerPhotogrammetryFlora({ ferns = null, calathea = null, mossMeshes = null, materials = null } = {}) {
+      if (ferns && ferns.length > 0) {
+        photoFernPivots.length = 0;
+        photoFernGroup.clear();
+        for (const f of ferns) {
+          photoFernGroup.add(f.root);
+          photoFernPivots.push(f);
+        }
+        fernGroup.visible = false;
+      }
+      if (calathea && calathea.length > 0) {
+        photoCalatheaPivots.length = 0;
+        photoCalatheaGroup.clear();
+        for (const c of calathea) {
+          photoCalatheaGroup.add(c.root);
+          photoCalatheaPivots.push(c);
+        }
+        fittoniaGroup.visible = false;
+      }
+      if (mossMeshes && mossMeshes.length > 0) {
+        photoMossGroup.clear();
+        for (const m of mossMeshes) {
+          photoMossGroup.add(m);
+        }
+        mossTufts.visible = false;
+      }
+      if (materials && materials.length > 0) {
+        for (const mat of materials) {
+          if (mat && !photoFoliageMats.some((e) => e.mat === mat)) {
+            photoFoliageMats.push({
+              mat,
+              baseRoughness: typeof mat.roughness === 'number' ? mat.roughness : 0.6,
+            });
+          }
+        }
+      }
+    },
     update(simState, sunDirWorld, timeSec, ecology = null, physState = null, dtReal = 0.016) {
       const dtPhys = Math.min(0.05, Math.max(0.001, dtReal));
       if (physState && physState.localAccel) {
@@ -607,6 +651,8 @@ export function buildFlora(scene, textures, hardscape) {
       const vineScale = Math.max(0.6, Math.min(1.3, 0.65 + (simState.vineC / 1.8) * 0.35));
       fernGroup.scale.setScalar(fernScale);
       fittoniaGroup.scale.setScalar(fitScale);
+      photoFernGroup.scale.setScalar(fernScale);
+      photoCalatheaGroup.scale.setScalar(fitScale);
       vineGroup.scale.setScalar(vineScale);
 
       // Fittonia dramatic turgor wilting + inertial jar acceleration flex
@@ -617,6 +663,12 @@ export function buildFlora(scene, textures, hardscape) {
         fl.pivot.rotation.x = fl.basePitch + wilt * 0.92 + sway + inertial;
         fl.pivot.rotation.z = (swayX * Math.cos(fl.yaw) + swayZ * Math.sin(fl.yaw)) * 0.35;
       }
+      for (const pc of photoCalatheaPivots) {
+        const sway = Math.sin(timeSec * 0.85 + pc.phase) * 0.012;
+        const inertial = (swayZ * Math.cos(pc.yaw) - swayX * Math.sin(pc.yaw)) * 0.55;
+        pc.pivot.rotation.x = pc.basePitch + wilt * 0.36 + sway + inertial;
+        pc.pivot.rotation.z = (swayX * Math.cos(pc.yaw) + swayZ * Math.sin(pc.yaw)) * 0.38;
+      }
 
       // Ferns gently relax fronds when dehydrated + inertial spring sway from jar shaking
       for (const fp of fernPivots) {
@@ -625,18 +677,35 @@ export function buildFlora(scene, textures, hardscape) {
         fp.pivot.rotation.x = fp.baseTilt + wilt * 0.34 + sway + inertial;
         fp.pivot.rotation.z = (swayX * Math.cos(fp.yaw) + swayZ * Math.sin(fp.yaw)) * 0.52;
       }
+      for (const pf of photoFernPivots) {
+        const sway = Math.sin(timeSec * 0.72 + pf.phase) * 0.016;
+        const inertial = (swayZ * Math.cos(pf.yaw) - swayX * Math.sin(pf.yaw)) * 0.85;
+        pf.pivot.rotation.x = pf.baseTilt + wilt * 0.25 + sway + inertial;
+        pf.pivot.rotation.z = (swayX * Math.cos(pf.yaw) + swayZ * Math.sin(pf.yaw)) * 0.45;
+      }
 
-      // Moss hydration lushness & thickness (deep rich forest emerald cushion base)
+      // Moss hydration lushness & thickness (deep dark Icelandic woodland base under 3D moss tufts)
       const mossHyd = Math.min(1, simState.mossWaterG / Math.max(25, simState.mossC * 7.5));
       const mossThick = Math.max(0.6, Math.min(1.25, 0.72 + (simState.mossC / 6.1) * 0.28));
       mossCushionMat.color.setRGB(
-        0.045 + (1 - mossHyd) * 0.055,
-        0.135 + mossHyd * 0.045,
-        0.035 + (1 - mossHyd) * 0.015
+        0.022 + (1 - mossHyd) * 0.032,
+        0.068 + mossHyd * 0.028,
+        0.018 + (1 - mossHyd) * 0.010
       );
-      mossTufts.visible = true;
+      mossTufts.visible = photoMossGroup.children.length === 0;
       sporoGroup.scale.y = 0.7 + mossHyd * 0.35;
       mossTufts.scale.y = mossThick;
+      photoMossGroup.scale.y = mossThick;
+
+      // Dynamic wetness sheen & subtle health tint across scanned photogrammetry foliage
+      if (photoFoliageMats.length > 0) {
+        const humWet = Math.min(1, Math.max(0, (simState.relativeHumidityPct - 45) / 55));
+        for (const entry of photoFoliageMats) {
+          entry.mat.roughness = Math.max(0.14, entry.baseRoughness * (1 - humWet * 0.38));
+          entry.mat.emissive.copy(healthyEmit).lerp(chloroticEmit, healthMix);
+          entry.mat.emissiveIntensity = emitStrength * 0.10;
+        }
+      }
 
       // Mushrooms sprout when saprotrophic mycelium & humidity thrive
       const mushFactor = Math.max(0.001, Math.min(1.2, (simState.myceliumC / 0.48) * Math.max(0, (simState.relativeHumidityPct - 74) / 22)));

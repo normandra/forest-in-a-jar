@@ -70,7 +70,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     roughness: 0.42,
     metalness: 0.04,
   });
-  const tableMesh = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 0.3, 64), tableMat);
+  const tableGeo = new THREE.CylinderGeometry(8.5, 8.5, 0.3, 64);
+  tableGeo.setAttribute('uv2', tableGeo.attributes.uv.clone());
+  const tableMesh = new THREE.Mesh(tableGeo, tableMat);
   tableMesh.position.y = -0.15;
   tableMesh.receiveShadow = true;
   scene.add(tableMesh);
@@ -202,6 +204,10 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   const sunDuskColor = new THREE.Color(0xffb47a);
   scene.background = bgDay.clone();
 
+  let hasHdriEnv = false;
+  let activeEnvRT = envRT;
+  let activeBgTex = null;
+
   return {
     sunLight,
     hemiLight,
@@ -212,6 +218,26 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     motes,
     moteMat,
     moteSeed,
+    tableMesh,
+    tableMat,
+    setHdriEnvironment(nextEnvRT, nextBgTex) {
+      if (!nextEnvRT || !nextEnvRT.texture) return;
+      if (activeEnvRT && activeEnvRT !== envRT && activeEnvRT !== nextEnvRT) {
+        activeEnvRT.dispose();
+      }
+      if (activeBgTex && activeBgTex !== nextBgTex) {
+        activeBgTex.dispose();
+      }
+      activeEnvRT = nextEnvRT;
+      activeBgTex = nextBgTex || null;
+      hasHdriEnv = true;
+      scene.environment = nextEnvRT.texture;
+      if (nextBgTex) {
+        scene.background = nextBgTex;
+        scene.backgroundBlurriness = 0.88;
+        scene.backgroundIntensity = 0.055;
+      }
+    },
     update(simState, dtReal) {
       const parNorm = Math.min(1.5, simState.parUmolM2S / 260.0);
       const dayVis = Math.max(0.0, Math.min(1.0, parNorm));
@@ -259,8 +285,15 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
-      scene.environmentIntensity = 0.65 + dayVis * 0.48;
-      scene.background.copy(bgNight).lerp(bgDay, 0.3 + 0.7 * dayVis);
+      if (hasHdriEnv) {
+        scene.environmentIntensity = 0.42 + dayVis * 0.46;
+        scene.backgroundIntensity = 0.015 + dayVis * 0.028;
+      } else {
+        scene.environmentIntensity = 0.65 + dayVis * 0.48;
+        if (scene.background && scene.background.isColor) {
+          scene.background.copy(bgNight).lerp(bgDay, 0.3 + 0.7 * dayVis);
+        }
+      }
 
       // Convective mist motes gently drift upward in center & down along cool wall
       const posAttr = moteGeo.getAttribute('position');

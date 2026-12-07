@@ -1,0 +1,278 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/**
+ * Desktop-grade post-processing & progressive multi-sample photography:
+ * 1. Real-time Ultra FX (`EffectComposer` -> `RenderPass` -> `GTAOPass` micro-contact AO
+ *    -> `BokehPass` subtle lens DoF -> `OutputPass` AgX tonemapping), with transparent glass
+ *    and points masked out of GBuffer/depth passes so glass never blocks interior AO/DoF.
+ * 2. 32-sample Progressive `Cinema Photo` Renderer (`captureCinemaPhoto`): jitters thin-lens
+ *    camera aperture and area-light sun disk across 32 Vogel-disk samples for optical bokeh
+ *    and soft penumbra shadows.
+ */
+export class PostEffects {
+  constructor(renderer, scene, camera, sunLight, isMobile = false) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.sunLight = sunLight;
+    this.isMobile = Boolean(isMobile);
+
+    this.ultraFx = false;
+    this.composer = null;
+    this.gtaoPass = null;
+    this.bokehPass = null;
+    this._hiddenCache = new Map();
+    this._width = Math.max(1, renderer.domElement.clientWidth || window.innerWidth);
+    this._height = Math.max(1, renderer.domElement.clientHeight || window.innerHeight);
+  }
+
+  _hideTransparentForDepth() {
+    this._hiddenCache.clear();
+    this.scene.traverse((obj) => {
+      if (!obj.visible) return;
+      if (obj.isPoints || obj.isLine) {
+        this._hiddenCache.set(obj, true);
+        obj.visible = false;
+      } else if (obj.isMesh && obj.material && obj.material.transparent && obj.material.depthWrite === false) {
+        this._hiddenCache.set(obj, true);
+        obj.visible = false;
+      }
+    });
+  }
+
+  _restoreTransparentAfterDepth() {
+    this._hiddenCache.forEach((_, obj) => {
+      obj.visible = true;
+    });
+    this._hiddenCache.clear();
+  }
+
+  _ensureComposer() {
+    if (this.composer) return;
+    const w = this._width;
+    const h = this._height;
+    const rt = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+    });
+    const composer = new EffectComposer(this.renderer, rt);
+    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
+    composer.setSize(w, h);
+
+    const renderPass = new RenderPass(this.scene, this.camera);
+    composer.addPass(renderPass);
+
+    const gtaoPass = new GTAOPass(this.scene, this.camera, w, h);
+    gtaoPass.output = GTAOPass.OUTPUT.Default;
+    gtaoPass.blendIntensity = 0.72;
+    gtaoPass.updateGtaoMaterial({
+      radius: 0.28,
+      distanceExponent: 1.5,
+      thickness: 0.85,
+      scale: 1.05,
+      samples: 16,
+    });
+    // Prevent transparent glass shells from occluding interior terrarium AO
+    const origOverrideVis = gtaoPass.overrideVisibility.bind(gtaoPass);
+    gtaoPass.overrideVisibility = () => {
+      origOverrideVis();
+      this.scene.traverse((obj) => {
+        if (obj.isMesh && obj.material && obj.material.transparent && obj.material.depthWrite === false) {
+          obj.visible = false;
+        }
+      });
+    };
+    composer.addPass(gtaoPass);
+
+    const bokehPass = new BokehPass(this.scene, this.camera, {
+      focus: 5.5,
+      aperture: 0.00016,
+      maxblur: 0.0034,
+    });
+    const origBokehRender = bokehPass.render.bind(bokehPass);
+    bokehPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
+      this._hideTransparentForDepth();
+      try {
+        origBokehRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+      } finally {
+        this._restoreTransparentAfterDepth();
+      }
+    };
+    composer.addPass(bokehPass);
+
+    const outputPass = new OutputPass();
+    composer.addPass(outputPass);
+
+    this.composer = composer;
+    this.gtaoPass = gtaoPass;
+    this.bokehPass = bokehPass;
+  }
+
+  setUltraFx(enabled) {
+    const next = Boolean(enabled);
+    if (next) {
+      try {
+        this._ensureComposer();
+        this.ultraFx = true;
+      } catch (_err) {
+        this.ultraFx = false;
+      }
+    } else {
+      this.ultraFx = false;
+    }
+    return this.ultraFx;
+  }
+
+  resize(width, height) {
+    this._width = Math.max(1, width);
+    this._height = Math.max(1, height);
+    if (this.composer) {
+      this.composer.setSize(this._width, this._height);
+    }
+  }
+
+  render(camera, controls) {
+    if (this.ultraFx && this.composer) {
+      try {
+        if (this.bokehPass && controls) {
+          const dist = Math.max(0.8, camera.position.distanceTo(controls.target));
+          this.bokehPass.uniforms['focus'].value = dist;
+        }
+        this.composer.render();
+        return;
+      } catch (_err) {
+        this.ultraFx = false;
+      }
+    }
+    this.renderer.render(this.scene, camera);
+  }
+
+  /**
+   * Accumulates multi-sample thin-lens DoF + soft area-light shadow photography.
+   */
+  async captureCinemaPhoto({ samples = 32, onProgress = null } = {}) {
+    const glCanvas = this.renderer.domElement;
+    const srcW = Math.max(1, glCanvas.width);
+    const srcH = Math.max(1, glCanvas.height);
+    const scale = Math.min(1, 1440 / Math.max(srcW, srcH));
+    const w = Math.max(2, Math.round(srcW * scale));
+    const h = Math.max(2, Math.round(srcH * scale));
+
+    const scratch = document.createElement('canvas');
+    scratch.width = w;
+    scratch.height = h;
+    const sCtx = scratch.getContext('2d', { willReadFrequently: true });
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = w;
+    outCanvas.height = h;
+    const oCtx = outCanvas.getContext('2d');
+    const outImg = oCtx.createImageData(w, h);
+    const accum = new Float32Array(w * h * 3);
+
+    const savedCamPos = this.camera.position.clone();
+    const savedCamQuat = this.camera.quaternion.clone();
+    const savedTarget = this.camera.position.clone();
+    const target = this.sunLight ? new THREE.Vector3(0, 1.2, 0) : new THREE.Vector3(0, 1.2, 0);
+    // Preserve exact orbit focus target if passed via SceneManager controls
+    const savedSunPos = this.sunLight ? this.sunLight.position.clone() : null;
+
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(savedCamQuat);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(savedCamQuat);
+    const focalTarget = this._lastFocusTarget ? this._lastFocusTarget.clone() : target;
+    const focusDist = Math.max(1.0, savedCamPos.distanceTo(focalTarget));
+    const apertureR = 0.038 * Math.min(1.25, focusDist / 5.4);
+    const lightJitterR = 0.65;
+
+    const flushPreview = (count, emitDataUrl) => {
+      const inv = 1 / count;
+      const d = outImg.data;
+      const len = w * h;
+      for (let p = 0; p < len; p++) {
+        const i3 = p * 3;
+        const i4 = p * 4;
+        d[i4] = Math.min(255, Math.round(accum[i3] * inv));
+        d[i4 + 1] = Math.min(255, Math.round(accum[i3 + 1] * inv));
+        d[i4 + 2] = Math.min(255, Math.round(accum[i3 + 2] * inv));
+        d[i4 + 3] = 255;
+      }
+      oCtx.putImageData(outImg, 0, 0);
+      const url = emitDataUrl ? outCanvas.toDataURL('image/png') : null;
+      onProgress?.(count, samples, url);
+    };
+
+    try {
+      for (let k = 0; k < samples; k++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const theta = k * 2.399963229728653; // Golden angle Vogel disk
+        const rad = Math.sqrt((k + 0.5) / samples);
+        const ox = Math.cos(theta) * rad;
+        const oy = Math.sin(theta) * rad;
+
+        this.camera.position
+          .copy(savedCamPos)
+          .addScaledVector(right, ox * apertureR)
+          .addScaledVector(up, oy * apertureR);
+        this.camera.lookAt(focalTarget);
+        this.camera.updateMatrixWorld();
+
+        if (this.sunLight && savedSunPos) {
+          this.sunLight.position.set(
+            savedSunPos.x + ox * lightJitterR,
+            savedSunPos.y + oy * lightJitterR * 0.45,
+            savedSunPos.z - ox * lightJitterR * 0.55
+          );
+        }
+
+        // Render and read synchronously before WebGL swaps/clears the drawing buffer
+        this.render(this.camera, { target: focalTarget });
+        sCtx.drawImage(glCanvas, 0, 0, w, h);
+        const px = sCtx.getImageData(0, 0, w, h).data;
+        for (let p = 0; p < w * h; p++) {
+          const i3 = p * 3;
+          const i4 = p * 4;
+          accum[i3] += px[i4];
+          accum[i3 + 1] += px[i4 + 1];
+          accum[i3 + 2] += px[i4 + 2];
+        }
+
+        const stepNum = k + 1;
+        if (stepNum % 8 === 0 || stepNum === samples) {
+          flushPreview(stepNum, true);
+        } else if (stepNum % 2 === 0) {
+          onProgress?.(stepNum, samples, null);
+        }
+      }
+    } finally {
+      this.camera.position.copy(savedCamPos);
+      this.camera.quaternion.copy(savedCamQuat);
+      this.camera.updateMatrixWorld();
+      if (this.sunLight && savedSunPos) {
+        this.sunLight.position.copy(savedSunPos);
+      }
+      void savedTarget;
+    }
+
+    const finalUrl = outCanvas.toDataURL('image/png');
+    return { dataUrl: finalUrl, width: w, height: h, samples };
+  }
+
+  setFocusTarget(vec3) {
+    if (!vec3) return;
+    if (!this._lastFocusTarget) this._lastFocusTarget = new THREE.Vector3();
+    this._lastFocusTarget.copy(vec3);
+  }
+
+  dispose() {
+    if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
+    }
+  }
+}

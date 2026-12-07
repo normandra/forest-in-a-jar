@@ -61,16 +61,33 @@ try {
   });
   hud.onDropObject = handleDropObject;
 
-  // Initialize Rapier3D WASM physics asynchronously without delaying first WebGL paint
+  // Initialize Rapier3D WASM physics & CC0 photogrammetry asynchronously without blocking first WebGL paint
   sceneManager.initPhysics().then((info) => {
     hud.setPhysicsBadge(info);
   });
+  sceneManager.initPhotorealism((st) => {
+    hud.setPhotoBadge(st);
+  });
 
-  // Expose for live scientific inspection, physics control & performance profiling
+  // Expose for live scientific inspection, physics & photorealism control
   window.__SIM__ = {
     engine,
     sceneManager,
     hud,
+    visuals: {
+      get photoStatus() {
+        return { ...sceneManager.photorealism.status };
+      },
+      get ultraFx() {
+        return sceneManager.postEffects.ultraFx;
+      },
+      get hdriPreset() {
+        return sceneManager.photorealism.activeHdri;
+      },
+      setHdriPreset: (id) => sceneManager.setHdriPreset(id),
+      setUltraFx: (enabled) => sceneManager.setUltraFx(enabled),
+      captureCinemaPhoto: () => hud.triggerCinemaPhoto(),
+    },
     physics: {
       get backend() {
         return sceneManager.physics.backend;

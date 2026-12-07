@@ -134,6 +134,7 @@ export function buildTerrainAndHardscape(scene, textures) {
   }
   topGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  topGeo.setAttribute('uv2', new THREE.Float32BufferAttribute(uvs, 2));
   topGeo.setIndex(indices);
   topGeo.computeVertexNormals();
   // Average normals across the angular wraparound seam (ia = 0 / segA) and center pole (ir = 0)
@@ -276,6 +277,8 @@ export function buildTerrainAndHardscape(scene, textures) {
     { x: -0.52, z: 0.24, rx: 0.20, ry: 0.12, rz: 0.17, ryRot: 2.1, seed: 3.7 },
     { x: 0.18, z: 0.44, rx: 0.14, ry: 0.085, rz: 0.12, ryRot: 1.1, seed: 5.4 },
   ];
+  const proceduralRocks = new THREE.Group();
+  group.add(proceduralRocks);
   const boulderColliders = [];
   for (const rs of rockSpecs) {
     const rock = createBoulder(rs.rx, rs.ry, rs.rz, rs.seed);
@@ -283,7 +286,7 @@ export function buildTerrainAndHardscape(scene, textures) {
     rock.position.set(rs.x, ryPos, rs.z);
     rock.rotation.y = rs.ryRot;
     rock.rotation.z = (rng() - 0.5) * 0.18;
-    group.add(rock);
+    proceduralRocks.add(rock);
     boulderColliders.push({ x: rs.x, y: ryPos, z: rs.z, r: Math.max(rs.rx, rs.ry, rs.rz) * 0.90 });
   }
 
@@ -324,6 +327,9 @@ export function buildTerrainAndHardscape(scene, textures) {
     return mesh;
   }
 
+  const proceduralWood = new THREE.Group();
+  group.add(proceduralWood);
+
   const mainCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.62, terrainHeight(-0.62, -0.34) - 0.05, -0.34),
     new THREE.Vector3(-0.42, 1.02, -0.24),
@@ -332,7 +338,7 @@ export function buildTerrainAndHardscape(scene, textures) {
     new THREE.Vector3(0.28, 1.53, 0.11),
     new THREE.Vector3(0.45, 1.64, 0.19),
   ]);
-  group.add(makeGnarledBranch(mainCurve, 0.105, 0.022, 36, 14, 0.4));
+  proceduralWood.add(makeGnarledBranch(mainCurve, 0.105, 0.022, 36, 14, 0.4));
 
   // Forking gnarled side branches & anchored root toes
   const forkCurveA = new THREE.CatmullRomCurve3([
@@ -341,14 +347,14 @@ export function buildTerrainAndHardscape(scene, textures) {
     new THREE.Vector3(-0.34, 1.56, 0.24),
     new THREE.Vector3(-0.39, 1.67, 0.29),
   ]);
-  group.add(makeGnarledBranch(forkCurveA, 0.052, 0.012, 20, 10, 2.2));
+  proceduralWood.add(makeGnarledBranch(forkCurveA, 0.052, 0.012, 20, 10, 2.2));
 
   const forkCurveB = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0.08, 1.37, 0.04),
     new THREE.Vector3(0.21, 1.44, -0.11),
     new THREE.Vector3(0.32, 1.53, -0.19),
   ]);
-  group.add(makeGnarledBranch(forkCurveB, 0.036, 0.010, 16, 8, 4.1));
+  proceduralWood.add(makeGnarledBranch(forkCurveB, 0.036, 0.010, 16, 8, 4.1));
 
   // Root buttresses plunging into soil
   const rootToeA = new THREE.CatmullRomCurve3([
@@ -356,14 +362,14 @@ export function buildTerrainAndHardscape(scene, textures) {
     new THREE.Vector3(-0.56, 0.90, -0.06),
     new THREE.Vector3(-0.59, terrainHeight(-0.59, 0.05) - 0.03, 0.05),
   ]);
-  group.add(makeGnarledBranch(rootToeA, 0.044, 0.016, 14, 8, 5.7));
+  proceduralWood.add(makeGnarledBranch(rootToeA, 0.044, 0.016, 14, 8, 5.7));
 
   const rootToeB = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.46, 1.00, -0.26),
     new THREE.Vector3(-0.28, 0.92, -0.44),
     new THREE.Vector3(-0.18, terrainHeight(-0.18, -0.52) - 0.03, -0.52),
   ]);
-  group.add(makeGnarledBranch(rootToeB, 0.040, 0.015, 14, 8, 7.3));
+  proceduralWood.add(makeGnarledBranch(rootToeB, 0.040, 0.015, 14, 8, 7.3));
 
   // Subtle pale sage-green lichen specks on upper weathered bogwood
   const lichenMat = new THREE.MeshStandardMaterial({ color: 0x6f8564, roughness: 0.95 });
@@ -379,7 +385,7 @@ export function buildTerrainAndHardscape(scene, textures) {
     dummy.updateMatrix();
     lichenMesh.setMatrixAt(i, dummy.matrix);
   }
-  group.add(lichenMesh);
+  proceduralWood.add(lichenMesh);
 
   // 7. Dynamic Fallen Leaf Litter (scales with litterC)
   const maxLitter = 160;
@@ -438,6 +444,9 @@ export function buildTerrainAndHardscape(scene, textures) {
   return {
     group,
     floorMesh,
+    proceduralRocks,
+    proceduralWood,
+    rockSpecs,
     boulderColliders,
     woodColliders,
     mainCurve,

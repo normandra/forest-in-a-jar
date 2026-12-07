@@ -20,14 +20,16 @@
         "./src/sim/EcosystemEngine.js": "./src/sim/EcosystemEngine.js?v=7",
         "./src/sim/JarPhysics.js": "./src/sim/JarPhysics.js?v=12",
         "./src/render/textures.js": "./src/render/textures.js?v=10",
-        "./src/render/environment.js": "./src/render/environment.js?v=10",
-        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=11",
-        "./src/render/flora.js": "./src/render/flora.js?v=11",
+        "./src/render/environment.js": "./src/render/environment.js?v=15",
+        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=13",
+        "./src/render/flora.js": "./src/render/flora.js?v=15",
         "./src/render/microfauna.js": "./src/render/microfauna.js?v=10",
-        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=11",
+        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=16",
         "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=11",
-        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=11",
-        "./src/ui/HUD.js": "./src/ui/HUD.js?v=11"
+        "./src/render/PhotorealismLoader.js": "./src/render/PhotorealismLoader.js?v=16",
+        "./src/render/PostEffects.js": "./src/render/PostEffects.js?v=13",
+        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=13",
+        "./src/ui/HUD.js": "./src/ui/HUD.js?v=13"
       }
     }
   </script>
@@ -186,7 +188,45 @@
           <button class="act-btn" id="btn-center-jar" title="Re-center jar upright on coaster">Center Jar</button>
         </div>
       </section>
+
+      <!-- Photorealism, HDRI & Post-Processing -->
+      <section class="card">
+        <div class="card-head">
+          <span>Photorealism &amp; Look</span>
+          <span class="mono muted" id="photo-badge">Streaming Scans…</span>
+        </div>
+        <div class="preset-row">
+          <label for="hdri-select">Studio HDRI</label>
+          <select id="hdri-select">
+            <option value="nordic">Nordic Overcast (DS2)</option>
+            <option value="studio">Dark Photo Studio</option>
+            <option value="rim">Gallery Rim Light</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <label for="chk-ultrafx">Ultra FX (GTAO + Bokeh DoF)</label>
+          <input type="checkbox" id="chk-ultrafx" />
+        </div>
+        <button class="act-btn primary" id="btn-cinema-photo" title="Accumulate 32 thin-lens DoF + area-shadow samples">Cinema 32× Photo</button>
+      </section>
     </aside>
+
+    <!-- Cinema Photo Render Modal -->
+    <div class="modal-backdrop hidden" id="photo-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+      <div class="modal-card photo-modal-card">
+        <div class="modal-head">
+          <h2 id="photo-modal-title">Cinema 32× Thin-Lens Render</h2>
+          <button class="close-btn" id="btn-close-photo" aria-label="Close photo preview">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="mono muted" id="photo-status">Accumulating optical samples…</p>
+          <img id="photo-preview" alt="Cinema 32x rendered terrarium photograph" />
+          <div class="photo-actions">
+            <a class="act-btn primary" id="btn-download-photo" download="sylva-in-vitro-32x.png" href="#">Download PNG</a>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Science & Mathematical Model Modal -->
     <div class="modal-backdrop hidden" id="science-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -203,12 +243,13 @@
             <li><strong>Plant Physiology (Farquhar FvCB + Medlyn):</strong> C₃ assimilation <code>A = min(W_c, W_j, W_p) − R_d</code> with Arrhenius thermal kinetics, Medlyn optimal stomatal conductance <code>g_s</code>, water-stress factor <code>β(ψ)</code> driving <em>Fittonia</em> leaf turgor, and backlit Subsurface Scattering (SSS) foliage shading.</li>
             <li><strong>Biogeochemistry &amp; Clean-Up Crew ABM:</strong> Closed-loop stoichiometric C / O₂ / N cycling (mineralization → nitrification <code>NH₄⁺ → NO₃⁻</code>) paired with autonomous chemotactic <em>Collembola</em> (springtails grazing mold blooms) and <em>Trichorhina tomentosa</em> (dwarf white isopods fragmenting leaf litter into frass).</li>
             <li><strong>3D Rigid-Body Physics (Rapier3D WASM):</strong> Dual non-inertial <code>worldExternal</code> / <code>worldInternal</code> WebAssembly solver simulates the bottom-weighted glass jar on the walnut tabletop, dynamic cork stopper pop-out &amp; bounce, exact <code>terrainHeight</code> trimesh + boulder/bogwood collisions, sloshing perched water, condensation droplet slip, and springtail startle jumps.</li>
+            <li><strong>Photogrammetry, HDRI &amp; Optical Rendering:</strong> Real CC0 Poly Haven photogrammetry scans (<code>moss_01</code>, <code>fern_02</code>, <code>calathea_orbifolia_01</code>, <code>rock_moss_set_01</code>, <code>dry_branches_medium_01</code>), 1K PBR AO/Roughness/Normal surfaces, 32-bit HDRI probes with <code>AgXToneMapping</code>, desktop <code>GTAOPass</code> + <code>BokehPass</code>, and 32-sample progressive thin-lens photography.</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=12"></script>
+  <script type="module" src="./src/main.js?v=16"></script>
 </body>
 </html>

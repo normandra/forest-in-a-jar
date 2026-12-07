@@ -9,6 +9,8 @@ import { buildMicrofauna } from './microfauna.js';
 import { buildJarAndCondensation } from './jarAndCondensation.js';
 import { JarInteraction } from './JarInteraction.js';
 import { JarPhysics } from '../sim/JarPhysics.js';
+import { PhotorealismLoader } from './PhotorealismLoader.js';
+import { PostEffects } from './PostEffects.js';
 
 export const CAMERA_PRESETS = {
   hero: {
@@ -65,8 +67,8 @@ export class SceneManager {
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
@@ -180,6 +182,25 @@ export class SceneManager {
     this.jarAssembly.add(this.mistPoints);
     this.mistTimer = 0;
 
+    // 7. CC0 Photogrammetry Scans, HDRI & Desktop Post-Processing
+    this.photorealism = new PhotorealismLoader({
+      renderer: this.renderer,
+      scene: this.scene,
+      jarAssembly: this.jarAssembly,
+      env: this.env,
+      hardscape: this.hardscape,
+      flora: this.flora,
+      isMobile: this.isMobile,
+    });
+    this.postEffects = new PostEffects(
+      this.renderer,
+      this.scene,
+      this.camera,
+      this.env.sunLight,
+      this.isMobile
+    );
+    this.isCapturingPhoto = false;
+
     this._camAnim = null;
     this._perf = {
       frames: 0,
@@ -214,6 +235,29 @@ export class SceneManager {
     await this.physics.init();
     this._syncPebbleInstances();
     return this.physics.getDebugInfo();
+  }
+
+  async initPhotorealism(onStatus = null) {
+    return this.photorealism.init(onStatus);
+  }
+
+  async setHdriPreset(presetId) {
+    return this.photorealism.loadHdri(presetId);
+  }
+
+  setUltraFx(enabled) {
+    return this.postEffects.setUltraFx(enabled);
+  }
+
+  async captureCinemaPhoto(onProgress = null) {
+    if (this.isCapturingPhoto) return null;
+    this.isCapturingPhoto = true;
+    try {
+      this.postEffects.setFocusTarget(this.controls.target);
+      return await this.postEffects.captureCinemaPhoto({ samples: 32, onProgress });
+    } finally {
+      this.isCapturingPhoto = false;
+    }
   }
 
   setInteractMode(mode) {
@@ -312,9 +356,11 @@ export class SceneManager {
     this.camera.fov = aspect < 1.0 ? Math.min(58, 40 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 40;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.postEffects.resize(w, h);
   }
 
   render(engine, dtReal, elapsedReal) {
+    if (this.isCapturingPhoto) return;
     const simState = engine.state;
 
     if (this._camAnim) {
@@ -345,6 +391,7 @@ export class SceneManager {
     this.flora.update(simState, this.env.sunLight.position, elapsedReal, engine.ecology, physState, dtReal);
     this.microfauna.update(engine.ecology, elapsedReal);
     this.jar.update(simState, dtReal, this.env.sunLight.position, physState);
+    this.photorealism.updateWetness(simState);
     this.interaction.update(dtReal);
 
     if (this.mistTimer > 0) {
@@ -364,7 +411,7 @@ export class SceneManager {
       if (this.mistTimer <= 0) this.mistPoints.visible = false;
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.postEffects.render(this.camera, this.controls);
     const t1 = performance.now();
     this._perf.renderMs = this._perf.renderMs * 0.9 + (t1 - t0) * 0.1;
     this._perf.frames++;
@@ -378,6 +425,7 @@ export class SceneManager {
   dispose() {
     window.removeEventListener('resize', this._onResize);
     this.interaction.dispose();
+    this.postEffects.dispose();
     this.renderer.dispose();
   }
 }

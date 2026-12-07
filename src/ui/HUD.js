@@ -39,8 +39,20 @@ export class ObservatoryHUD {
       scienceModal: document.getElementById('science-modal'),
       physicsBadge: document.getElementById('physics-badge'),
       interactButtons: document.getElementById('interact-buttons'),
+      photoBadge: document.getElementById('photo-badge'),
+      hdriSelect: document.getElementById('hdri-select'),
+      chkUltraFx: document.getElementById('chk-ultrafx'),
+      btnCinemaPhoto: document.getElementById('btn-cinema-photo'),
+      photoModal: document.getElementById('photo-modal'),
+      photoStatus: document.getElementById('photo-status'),
+      photoPreview: document.getElementById('photo-preview'),
+      btnDownloadPhoto: document.getElementById('btn-download-photo'),
     };
     this.onDropObject = null;
+    if (this.sceneManager.isMobile && this.el.chkUltraFx) {
+      this.el.chkUltraFx.disabled = true;
+      this.el.chkUltraFx.title = 'Desktop WebGL2 only';
+    }
 
     this._bindEvents();
     this.syncControlsFromState();
@@ -168,6 +180,27 @@ export class ObservatoryHUD {
       this.sceneManager.resetJarPose();
     });
 
+    // Photorealism & Look Controls
+    this.el.hdriSelect?.addEventListener('change', async () => {
+      const val = this.el.hdriSelect.value;
+      if (this.el.photoBadge) this.el.photoBadge.textContent = 'Loading HDRI…';
+      await this.sceneManager.setHdriPreset(val);
+      this.setPhotoBadge(this.sceneManager.photorealism.status);
+    });
+
+    this.el.chkUltraFx?.addEventListener('change', () => {
+      const active = this.sceneManager.setUltraFx(this.el.chkUltraFx.checked);
+      this.el.chkUltraFx.checked = active;
+    });
+
+    this.el.btnCinemaPhoto?.addEventListener('click', () => this.triggerCinemaPhoto());
+    document.getElementById('btn-close-photo')?.addEventListener('click', () => {
+      this.el.photoModal?.classList.add('hidden');
+    });
+    this.el.photoModal?.addEventListener('click', (e) => {
+      if (e.target === this.el.photoModal) this.el.photoModal.classList.add('hidden');
+    });
+
     // Environment Sliders
     this.el.sliderTemp.addEventListener('input', () => {
       const val = Number(this.el.sliderTemp.value);
@@ -215,6 +248,38 @@ export class ObservatoryHUD {
       this.el.physicsBadge.textContent = 'Fallback 3D';
       this.el.physicsBadge.classList.add('muted');
     }
+  }
+
+  setPhotoBadge(st) {
+    if (!this.el.photoBadge || !st) return;
+    if (st.loadedModels >= st.totalModels && st.hdriLoaded && st.pbrLoaded) {
+      this.el.photoBadge.textContent = `CC0 Scans ${st.loadedModels}/${st.totalModels}`;
+      this.el.photoBadge.classList.remove('muted');
+    } else if (st.loadedModels > 0 || st.hdriLoaded || st.pbrLoaded) {
+      this.el.photoBadge.textContent = `Scans ${st.loadedModels}/${st.totalModels}`;
+      this.el.photoBadge.classList.remove('muted');
+    } else {
+      this.el.photoBadge.textContent = 'Procedural PBR';
+      this.el.photoBadge.classList.add('muted');
+    }
+  }
+
+  async triggerCinemaPhoto() {
+    if (!this.el.photoModal) return null;
+    this.el.photoModal.classList.remove('hidden');
+    if (this.el.photoStatus) this.el.photoStatus.textContent = 'Accumulating 32 thin-lens samples… 0/32';
+    const res = await this.sceneManager.captureCinemaPhoto((cur, total, url) => {
+      if (this.el.photoStatus) this.el.photoStatus.textContent = `Accumulating optical bokeh + soft shadows… ${cur}/${total}`;
+      if (url && this.el.photoPreview) this.el.photoPreview.src = url;
+    });
+    if (res && res.dataUrl) {
+      if (this.el.photoPreview) this.el.photoPreview.src = res.dataUrl;
+      if (this.el.btnDownloadPhoto) this.el.btnDownloadPhoto.href = res.dataUrl;
+      if (this.el.photoStatus) {
+        this.el.photoStatus.textContent = `Completed ${res.samples}× render (${res.width}×${res.height} PNG)`;
+      }
+    }
+    return res;
   }
 
   syncControlsFromState() {

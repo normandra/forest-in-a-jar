@@ -253,19 +253,19 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   ];
   const jarGeo = new THREE.LatheGeometry(profile, 64);
 
-  // Crystal-clear physical transparent glass (100% compatible across mobile & desktop GPUs)
+  // Crystal-clear physical transparent glass (low normal-incidence haze so interior strata stay rich; Fresnel handles rim glow)
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xe6f7f0,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.075,
     depthWrite: false,
     roughness: 0.04,
-    metalness: 0.04,
+    metalness: 0.02,
     ior: 1.51,
-    reflectivity: 1.0,
-    clearcoat: 1.0,
+    reflectivity: 0.65,
+    clearcoat: 0.35,
     clearcoatRoughness: 0.03,
-    envMapIntensity: 2.1,
+    envMapIntensity: 0.72,
     side: THREE.FrontSide,
   });
 

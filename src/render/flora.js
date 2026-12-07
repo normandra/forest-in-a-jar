@@ -10,61 +10,19 @@ function createRng(seed = 5150) {
 }
 
 /**
- * Enhances MeshStandardMaterial with backlit Subsurface Scattering (SSS),
- * dynamic chlorophyll health tinting, and subtle convective leaf micro-sway.
- * Keeps transparent: false so Three.js transmissive glass refracts all foliage sharply!
+ * Creates a clean standard botanical foliage material with backlit chlorophyll glow
+ * (safe across all WebGL2/mobile GPUs without fragile onBeforeCompile shader patching).
  */
-function createSubsurfaceFoliageMaterial(options, sharedUniforms) {
-  const mat = new THREE.MeshStandardMaterial({
+function createSubsurfaceFoliageMaterial(options) {
+  return new THREE.MeshStandardMaterial({
     roughness: 0.44,
     metalness: 0.02,
     side: THREE.DoubleSide,
+    emissive: new THREE.Color(0x1f4d14),
+    emissiveIntensity: 0.16,
     ...options,
     transparent: false,
   });
-
-  mat.customProgramCacheKey = () => 'sss-foliage-v1';
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uSunDir = sharedUniforms.uSunDir;
-    shader.uniforms.uSssColor = sharedUniforms.uSssColor;
-    shader.uniforms.uSssStrength = sharedUniforms.uSssStrength;
-    shader.uniforms.uHealth = sharedUniforms.uHealth;
-    shader.uniforms.uTime = sharedUniforms.uTime;
-
-    shader.fragmentShader =
-      `
-      uniform vec3 uSunDir;
-      uniform vec3 uSssColor;
-      uniform float uSssStrength;
-      uniform float uHealth;
-      ` + shader.fragmentShader;
-
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `
-      #include <color_fragment>
-      // Slight chlorotic olive-amber shift if chlorophyllHealth drops below 0.75
-      float chlorosis = clamp((0.82 - uHealth) * 1.4, 0.0, 0.65);
-      vec3 chloroticTint = vec3(0.42, 0.44, 0.14);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + chloroticTint * 0.55, chlorosis);
-      `
-    );
-
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-      vec3 viewDirW = normalize(vViewPosition + vec3(1e-5));
-      vec3 lightDirV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz + vec3(1e-5));
-      vec3 backScatterVec = normalize(lightDirV + normal * 0.42 + vec3(1e-5));
-      float sssDot = pow(max(0.0001, clamp(dot(viewDirW, -backScatterVec), 0.0, 1.0)), 2.4);
-      float wrapDiff = clamp(dot(normal, lightDirV) * 0.5 + 0.5, 0.0, 1.0);
-      outgoingLight += diffuseColor.rgb * uSssColor * (sssDot * 0.85 + wrapDiff * 0.14) * uSssStrength;
-      #include <opaque_fragment>
-      `
-    );
-  };
-  return mat;
 }
 
 /**
@@ -82,7 +40,7 @@ function createFittoniaLeafGeometry() {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i); // 0..0.27
-    const t = z / 0.27;
+    const t = Math.max(0, Math.min(1, z / 0.27));
     // Ovate leaf silhouette width factor
     const widthScale = Math.sin(Math.pow(t, 0.78) * Math.PI);
     const nx = x * (0.18 + 0.92 * widthScale);
@@ -108,7 +66,8 @@ function createFernFrondGeometry(length = 0.78, width = 0.24, archHeight = 0.36)
   function addQuad(p0, p1, p2, p3) {
     const e1 = new THREE.Vector3().subVectors(p1, p0);
     const e2 = new THREE.Vector3().subVectors(p2, p0);
-    const n = new THREE.Vector3().crossVectors(e1, e2).normalize();
+    const cross = new THREE.Vector3().crossVectors(e1, e2);
+    const n = cross.lengthSq() > 1e-10 ? cross.normalize() : new THREE.Vector3(0, 1, 0);
     for (const p of [p0, p1, p2, p3]) {
       positions.push(p.x, p.y, p.z);
       normals.push(n.x, n.y, n.z);
@@ -116,6 +75,20 @@ function createFernFrondGeometry(length = 0.78, width = 0.24, archHeight = 0.36)
     uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
     indices.push(vOffset, vOffset + 1, vOffset + 2, vOffset, vOffset + 2, vOffset + 3);
     vOffset += 4;
+  }
+
+  function addTri(p0, p1, p2) {
+    const e1 = new THREE.Vector3().subVectors(p1, p0);
+    const e2 = new THREE.Vector3().subVectors(p2, p0);
+    const cross = new THREE.Vector3().crossVectors(e1, e2);
+    const n = cross.lengthSq() > 1e-10 ? cross.normalize() : new THREE.Vector3(0, 1, 0);
+    for (const p of [p0, p1, p2]) {
+      positions.push(p.x, p.y, p.z);
+      normals.push(n.x, n.y, n.z);
+    }
+    uvs.push(0, 0, 1, 0, 0.5, 1);
+    indices.push(vOffset, vOffset + 1, vOffset + 2);
+    vOffset += 3;
   }
 
   const curve = new THREE.CatmullRomCurve3([
@@ -148,7 +121,7 @@ function createFernFrondGeometry(length = 0.78, width = 0.24, archHeight = 0.36)
       const midB = mid.clone().addScaledVector(tangent, pinnaW * 0.42);
 
       addQuad(baseA, baseB, midB, midA);
-      addQuad(midA, midB, tip.clone().addScaledVector(tangent, 0.004), tip);
+      addTri(midA, midB, tip);
     }
   }
 
@@ -183,18 +156,9 @@ export function buildFlora(scene, textures, hardscape) {
   scene.add(group);
   const rng = createRng(2027);
 
-  const sharedUniforms = {
-    uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4).normalize() },
-    uSssColor: { value: new THREE.Color(0x9eff5a) },
-    uSssStrength: { value: 0.75 },
-    uHealth: { value: 0.95 },
-    uTime: { value: 0 },
-  };
-
   // --- 1. Velvet Cushion Moss Domes + ~3,400 Instanced Gametophyte Tufts + Sporophytes ---
   const mossCushionMat = createSubsurfaceFoliageMaterial(
-    { color: 0x26591d, roughness: 0.92 },
-    sharedUniforms
+    { color: 0x26591d, roughness: 0.92 }
   );
   const cushionCenters = [
     { x: -0.34, z: -0.22, rx: 0.44, ry: 0.11, rz: 0.36 },
@@ -238,8 +202,7 @@ export function buildFlora(scene, textures, hardscape) {
 
   const mossTuftCount = 3400;
   const mossTuftMat = createSubsurfaceFoliageMaterial(
-    { color: 0xffffff, roughness: 0.72 },
-    sharedUniforms
+    { color: 0xffffff, roughness: 0.72 }
   );
   const mossTufts = new THREE.InstancedMesh(tuftGeo, mossTuftMat, mossTuftCount);
   mossTufts.castShadow = true;
@@ -324,8 +287,7 @@ export function buildFlora(scene, textures, hardscape) {
   const fernGroup = new THREE.Group();
   group.add(fernGroup);
   const fernMat = createSubsurfaceFoliageMaterial(
-    { color: 0x2f7426, roughness: 0.48 },
-    sharedUniforms
+    { color: 0x2f7426, roughness: 0.48 }
   );
   const frondGeoLong = createFernFrondGeometry(0.76, 0.25, 0.38);
   const frondGeoMid = createFernFrondGeometry(0.56, 0.20, 0.29);
@@ -387,8 +349,7 @@ export function buildFlora(scene, textures, hardscape) {
       normalMap: textures.fittoniaNormal,
       normalScale: new THREE.Vector2(0.8, 0.8),
       roughness: 0.36,
-    },
-    sharedUniforms
+    }
   );
   const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b6e32, roughness: 0.6 });
   const fitLeafGeo = createFittoniaLeafGeometry();
@@ -445,8 +406,7 @@ export function buildFlora(scene, textures, hardscape) {
   vineLeafGeo.rotateX(-Math.PI / 2);
   vineLeafGeo.scale(0.85, 1, 1.25);
   const vineLeafMat = createSubsurfaceFoliageMaterial(
-    { color: 0x3b862c, roughness: 0.42 },
-    sharedUniforms
+    { color: 0x3b862c, roughness: 0.42 }
   );
 
   const vinePaths = [
@@ -536,14 +496,21 @@ export function buildFlora(scene, textures, hardscape) {
   }
   group.add(moldMesh);
 
+  const foliageMats = [mossCushionMat, mossTuftMat, fernMat, fittoniaMat, vineLeafMat];
+  const healthyEmit = new THREE.Color(0x215216);
+  const chloroticEmit = new THREE.Color(0x3a3b12);
+
   return {
     group,
     mossSurfaceY,
     update(simState, sunDirWorld, timeSec) {
-      sharedUniforms.uSunDir.value.copy(sunDirWorld).normalize();
-      sharedUniforms.uTime.value = timeSec;
-      sharedUniforms.uHealth.value = simState.chlorophyllHealth;
-      sharedUniforms.uSssStrength.value = 0.35 + Math.min(1, simState.parUmolM2S / 220) * 0.7;
+      const parFactor = Math.min(1, simState.parUmolM2S / 220);
+      const emitStrength = 0.05 + parFactor * 0.24;
+      const healthMix = Math.max(0, Math.min(1, (0.85 - simState.chlorophyllHealth) * 1.8));
+      for (const m of foliageMats) {
+        m.emissive.copy(healthyEmit).lerp(chloroticEmit, healthMix);
+        m.emissiveIntensity = emitStrength;
+      }
 
       // Biomass scaling (gentle, organic)
       const fernScale = Math.max(0.55, Math.min(1.35, 0.65 + (simState.fernC / 5.4) * 0.35));

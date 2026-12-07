@@ -30,10 +30,10 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   floor.rotation.x = Math.PI / 2;
   envScene.add(floor);
 
-  // Bright tall window panel (creates signature crisp specular reflection streak on curved glass!)
+  // Bright tall window panel (bounded <= 2.4 so mobile half-float PMREM never overflows)
   const winPane = new THREE.Mesh(
     new THREE.PlaneGeometry(4.2, 6.2),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.3, 3.9), side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.3, 2.1), side: THREE.DoubleSide })
   );
   winPane.position.set(5.5, 3.0, 4.0);
   winPane.lookAt(0, 1.2, 0);
@@ -42,7 +42,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   // Cool sky fill bounce panel on opposite side
   const fillPane = new THREE.Mesh(
     new THREE.PlaneGeometry(5.0, 5.0),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.35, 1.75), side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 1.22, 1.55), side: THREE.DoubleSide })
   );
   fillPane.position.set(-5.8, 2.2, -3.5);
   fillPane.lookAt(0, 1.0, 0);
@@ -51,7 +51,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   // Warm studio rim strip
   const rimStrip = new THREE.Mesh(
     new THREE.PlaneGeometry(1.4, 5.5),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.1, 1.7), side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.7, 1.4), side: THREE.DoubleSide })
   );
   rimStrip.position.set(-2.5, 2.6, 5.8);
   rimStrip.lookAt(0, 1.2, 0);
@@ -173,7 +173,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   const moteMat = new THREE.PointsMaterial({
     color: 0xdff5ff,
-    size: 0.018,
+    map: textures.particleSprite,
+    size: 0.024,
     transparent: true,
     opacity: 0.22,
     depthWrite: false,
@@ -182,8 +183,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   const motes = new THREE.Points(moteGeo, moteMat);
   scene.add(motes);
 
-  const bgDay = new THREE.Color(0x0d1215);
-  const bgNight = new THREE.Color(0x05080c);
+  const bgDay = new THREE.Color(0x182220);
+  const bgNight = new THREE.Color(0x0c1317);
   const sunDayColor = new THREE.Color(0xfff1d6);
   const sunDuskColor = new THREE.Color(0xffb47a);
   scene.background = bgDay.clone();
@@ -235,10 +236,10 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       beamMesh.lookAt(0, 0.9, 0);
       beamMesh.rotateX(Math.PI / 2);
 
-      hemiLight.intensity = 0.38 + dayVis * 0.45;
-      rimLight.intensity = 0.42 + (1 - dayVis) * 0.32;
-      scene.environmentIntensity = 0.45 + dayVis * 0.48;
-      scene.background.copy(bgNight).lerp(bgDay, 0.25 + 0.75 * dayVis);
+      hemiLight.intensity = 0.62 + dayVis * 0.45;
+      rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
+      scene.environmentIntensity = 0.65 + dayVis * 0.48;
+      scene.background.copy(bgNight).lerp(bgDay, 0.3 + 0.7 * dayVis);
 
       // Convective mist motes gently drift upward in center & down along cool wall
       const posAttr = moteGeo.getAttribute('position');

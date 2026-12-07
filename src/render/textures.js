@@ -152,15 +152,19 @@ export function createProceduralTextures() {
       const v = 1 - y / (h - 1); // 0 bottom .. 1 top
       for (let x = 0; x < w; x++) {
         const u = x / w;
-        const wobble = (fbm2D(u * 12, v * 4, 3, 411) - 0.5) * 0.045;
+        // Cylindrical periodic coordinates so strata texture wraps 360 deg with zero seam
+        const ang = u * Math.PI * 2;
+        const cx = Math.cos(ang);
+        const cz = Math.sin(ang);
+        const wobble = (fbm2D(cx * 2.2 + 5, cz * 2.2 + v * 4, 3, 411) - 0.5) * 0.045;
         const vw = v + wobble;
-        const gran = fbm2D(u * 55, v * 32, 4, 422);
-        const micro = fbm2D(u * 130, v * 90, 2, 433);
+        const gran = fbm2D(cx * 9.0 + 11, cz * 9.0 + v * 28, 4, 422);
+        const micro = fbm2D(cx * 21.0 + 23, cz * 21.0 + v * 80, 2, 433);
         let r, g, b, ht;
 
         if (vw < 0.33) {
           // Bottom LECA drainage clay pebbles visible behind glass
-          const pebble = fbm2D(u * 34, v * 18, 3, 444);
+          const pebble = fbm2D(cx * 6.0 + 7, cz * 6.0 + v * 16, 3, 444);
           ht = 0.25 + pebble * 0.75;
           r = 76 + pebble * 52;
           g = 46 + pebble * 30;
@@ -176,7 +180,7 @@ export function createProceduralTextures() {
           // Rich dark humus / peat / bark / perlite flecks + fine rootlets
           ht = 0.25 + gran * 0.5 + micro * 0.25;
           const isPerlite = micro > 0.87 && gran > 0.58;
-          const rootlet = Math.abs(fbm2D(u * 26, v * 16, 3, 499) - 0.5) < 0.014 && vw > 0.55;
+          const rootlet = Math.abs(fbm2D(cx * 4.5 + 3, cz * 4.5 + v * 14, 3, 499) - 0.5) < 0.014 && vw > 0.55;
           if (isPerlite) {
             r = 162; g = 156; b = 142;
           } else if (rootlet) {
@@ -339,6 +343,16 @@ export function createProceduralTextures() {
   fittoniaNormal.wrapS = THREE.ClampToEdgeWrapping;
   fittoniaNormal.wrapT = THREE.ClampToEdgeWrapping;
 
+  // Soft radial particle sprite for mist motes & spray droplets
+  const particleSprite = makeCanvasTexture(32, 32, (ctx, w, h) => {
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.65)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  });
+
   return {
     walnutMap,
     walnutNormal,
@@ -354,5 +368,6 @@ export function createProceduralTextures() {
     woodNormal,
     fittoniaMap,
     fittoniaNormal,
+    particleSprite,
   };
 }

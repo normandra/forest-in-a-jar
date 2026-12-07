@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { createProceduralTextures } from './textures.js';
 import { buildIndoorEnvironment } from './environment.js';
@@ -15,7 +11,7 @@ import { buildJarAndCondensation } from './jarAndCondensation.js';
 export const CAMERA_PRESETS = {
   hero: {
     label: 'Hero Jar',
-    pos: [0.25, 2.05, 4.35],
+    pos: [0.35, 2.05, 5.2],
     target: [0, 1.32, 0],
   },
   moss: {
@@ -49,12 +45,11 @@ export class SceneManager {
     this.isMobile =
       /Mobi|Android|iPhone|iPad|iPod/i.test(ua) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua);
 
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
 
-    // 1. WebGL2 Renderer (conservative mobile DPR & transmission resolution so mobile VRAM never overflows)
+    // 1. Direct Hardware-MSAA WebGL2 Renderer (no EffectComposer/HalfFloat/Bloom NaN propagation)
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: this.isMobile ? 'default' : 'high-performance',
@@ -64,23 +59,22 @@ export class SceneManager {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.transmissionResolutionScale = this.isMobile ? 0.5 : 1.0;
     container.appendChild(this.renderer.domElement);
 
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
-      if (this.onContextLost) this.onContextLost('WebGL graphics context lost. Reload or reduce browser tabs.');
+      if (this.onContextLost) this.onContextLost('WebGL graphics context lost. Reload or close extra browser tabs.');
     }, false);
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       if (this.onContextLost) this.onContextLost(null);
     }, false);
 
-    // 2. Scene & Camera (responsive portrait FOV so full jar fits vertical phone viewports)
+    // 2. Scene & Camera (responsive portrait FOV so full jar fits vertical mobile viewports)
     this.scene = new THREE.Scene();
     const aspect = width / height;
-    const fov = aspect < 0.85 ? Math.min(58, 40 * Math.pow(0.85 / Math.max(0.35, aspect), 0.45)) : 40;
+    const fov = aspect < 1.0 ? Math.min(58, 40 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 40;
     this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.05, 60);
     this.camera.position.set(...CAMERA_PRESETS.hero.pos);
 
@@ -90,7 +84,7 @@ export class SceneManager {
     this.controls.target.set(...CAMERA_PRESETS.hero.target);
     this.controls.minDistance = 1.15;
     this.controls.maxDistance = 8.5;
-    this.controls.maxPolarAngle = Math.PI * 0.495; // stay above walnut tabletop
+    this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minPolarAngle = 0.15;
 
     // 3. Build Subsystems
@@ -101,9 +95,9 @@ export class SceneManager {
     this.microfauna = buildMicrofauna(this.scene, this.flora.mossSurfaceY);
     this.jar = buildJarAndCondensation(this.scene, this.textures, { isMobile: this.isMobile });
 
-    // Ensure sunbeam & mist motes render smoothly
-    this.env.beamMesh.renderOrder = 3;
-    this.env.motes.renderOrder = 4;
+    // Transparent layer renderOrder: jar glass -> inner mist -> droplets -> exterior sunbeam -> mist burst
+    this.env.beamMesh.renderOrder = 6;
+    this.env.motes.renderOrder = 7;
 
     // 4. Mist Spray Burst Particle System
     this.mistBurstCount = 120;
@@ -113,7 +107,8 @@ export class SceneManager {
     mistGeo.setAttribute('position', new THREE.BufferAttribute(this.mistPos, 3));
     this.mistMat = new THREE.PointsMaterial({
       color: 0xe6f8ff,
-      size: 0.035,
+      map: this.textures.particleSprite,
+      size: 0.048,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -121,40 +116,11 @@ export class SceneManager {
     });
     this.mistPoints = new THREE.Points(mistGeo, this.mistMat);
     this.mistPoints.visible = false;
-    this.mistPoints.renderOrder = 5;
+    this.mistPoints.renderOrder = 8;
     this.scene.add(this.mistPoints);
     this.mistTimer = 0;
 
-    // 5. Post-Processing Pipeline
-    // Bypass EffectComposer on mobile and when float color buffer extensions are absent,
-    // avoiding multisampled HalfFloat framebuffer completeness failures on iOS/Android WebGL2.
-    this.composer = null;
-    this.bloomPass = null;
-    const gl = this.renderer.getContext();
-    const supportsFloatColor =
-      Boolean(gl.getExtension('EXT_color_buffer_half_float')) ||
-      Boolean(gl.getExtension('EXT_color_buffer_float'));
-
-    if (!this.isMobile && supportsFloatColor) {
-      const rt = new THREE.WebGLRenderTarget(width, height, {
-        type: THREE.HalfFloatType,
-        samples: isSafari ? 0 : 4,
-      });
-      this.composer = new EffectComposer(this.renderer, rt);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(width, height),
-        0.16, // subtle specular droplet & sun-rim bloom
-        0.38,
-        0.92
-      );
-      this.composer.addPass(this.bloomPass);
-      this.composer.addPass(new OutputPass());
-    }
-
-    // Camera transition state
     this._camAnim = null;
-
     this._onResize = this.resize.bind(this);
     window.addEventListener('resize', this._onResize);
   }
@@ -194,21 +160,14 @@ export class SceneManager {
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     const aspect = w / h;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < 0.85 ? Math.min(58, 40 * Math.pow(0.85 / Math.max(0.35, aspect), 0.45)) : 40;
+    this.camera.fov = aspect < 1.0 ? Math.min(58, 40 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 40;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    if (this.composer) {
-      this.composer.setSize(w, h);
-    }
-    if (this.bloomPass) {
-      this.bloomPass.setSize(w, h);
-    }
   }
 
   render(engine, dtReal, elapsedReal) {
     const simState = engine.state;
 
-    // Smooth camera preset animation
     if (this._camAnim) {
       this._camAnim.progress = Math.min(1, this._camAnim.progress + dtReal * 1.8);
       const t = 1 - Math.pow(1 - this._camAnim.progress, 3);
@@ -218,14 +177,12 @@ export class SceneManager {
     }
     this.controls.update();
 
-    // Update scene subsystems
     this.env.update(simState, dtReal);
     this.hardscape.update(simState);
     this.flora.update(simState, this.env.sunLight.position, elapsedReal);
     this.microfauna.update(engine.ecology, elapsedReal);
     this.jar.update(simState, dtReal);
 
-    // Mist spray animation
     if (this.mistTimer > 0) {
       this.mistTimer = Math.max(0, this.mistTimer - dtReal);
       const pos = this.mistPos;
@@ -243,17 +200,7 @@ export class SceneManager {
       if (this.mistTimer <= 0) this.mistPoints.visible = false;
     }
 
-    if (this.composer) {
-      try {
-        this.composer.render();
-      } catch (_err) {
-        this.composer = null;
-        this.bloomPass = null;
-        this.renderer.render(this.scene, this.camera);
-      }
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {

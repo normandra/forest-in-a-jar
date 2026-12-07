@@ -1,91 +1,66 @@
 import * as THREE from 'three';
 
 /**
- * Real-time 2D physics condensation simulator on cylindrical jar wall UVs:
- * - Directional mist/fog field driven by glassSunTempC / glassShadeTempC & condensateG
- * - Nucleating, coalescing (area-conserving r_new = sqrt(r1^2 + r2^2)), gravity-sliding droplets
- * - Sliding droplets wipe clear transparent streaks through the mist
- * - Generates live tangent-space normalMap and roughnessMap CanvasTextures for MeshPhysicalMaterial
+ * Computes exact outer glass wall radius at height y along the lathed bell-jar curve.
+ * Used to position real 3D condensation droplets flush on the inner wall.
+ */
+function jarRadiusAtY(y) {
+  if (y < 0.12) {
+    const t = Math.max(0, (y - 0.02) / 0.10);
+    return 1.07 + t * 0.05;
+  }
+  if (y <= 2.25) return 1.12;
+  if (y <= 2.42) {
+    const t = (y - 2.25) / 0.17;
+    return 1.12 - t * 0.06;
+  }
+  if (y <= 2.58) {
+    const t = (y - 2.42) / 0.16;
+    return 1.06 - t * 0.22;
+  }
+  return 0.84;
+}
+
+/**
+ * Real-time 2D condensation physics simulator driving:
+ * 1. Real 3D GPU-instanced hemispherical water droplets (InstancedMesh) on the inner jar wall
+ * 2. A gentle alpha-only inner condensation mist veil wiped clear in vertical streaks by sliding drops
  */
 class CondensationSimulator {
   constructor(isMobile = false) {
     this.isMobile = isMobile;
-    this.texW = isMobile ? 256 : 512;
-    this.texH = isMobile ? 128 : 256;
-    this.fogW = isMobile ? 64 : 128;
-    this.fogH = isMobile ? 32 : 64;
+    this.maxDrops = isMobile ? 240 : 440;
+    this.fogW = 96;
+    this.fogH = 48;
     this.fog = new Float32Array(this.fogW * this.fogH);
 
-    // Normal & roughness canvas targets
-    this.normalCanvas = document.createElement('canvas');
-    this.normalCanvas.width = this.texW;
-    this.normalCanvas.height = this.texH;
-    this.normalCtx = this.normalCanvas.getContext('2d');
+    // Alpha-only mist veil canvas texture (white RGB + alpha fog intensity)
+    this.mistCanvas = document.createElement('canvas');
+    this.mistCanvas.width = this.fogW;
+    this.mistCanvas.height = this.fogH;
+    this.mistCtx = this.mistCanvas.getContext('2d');
+    this.mistImg = this.mistCtx.createImageData(this.fogW, this.fogH);
 
-    this.roughCanvas = document.createElement('canvas');
-    this.roughCanvas.width = this.texW;
-    this.roughCanvas.height = this.texH;
-    this.roughCtx = this.roughCanvas.getContext('2d');
+    this.mistTexture = new THREE.CanvasTexture(this.mistCanvas);
+    this.mistTexture.wrapS = THREE.RepeatWrapping;
+    this.mistTexture.wrapT = THREE.ClampToEdgeWrapping;
+    this.mistTexture.colorSpace = THREE.SRGBColorSpace;
 
-    // Pre-rendered crisp hemispherical water droplet normal sprite (32x32)
-    this.dropSprite = document.createElement('canvas');
-    this.dropSprite.width = 32;
-    this.dropSprite.height = 32;
-    const sCtx = this.dropSprite.getContext('2d');
-    const sImg = sCtx.createImageData(32, 32);
-    for (let y = 0; y < 32; y++) {
-      for (let x = 0; x < 32; x++) {
-        const dx = (x - 15.5) / 14.5;
-        const dy = (y - 15.5) / 14.5;
-        const r2 = dx * dx + dy * dy;
-        const p = (y * 32 + x) * 4;
-        if (r2 < 1.0) {
-          const nz = Math.sqrt(Math.max(0.05, 1.0 - r2));
-          const nx = -dx * 0.85;
-          const ny = dy * 0.85;
-          const inv = 1 / Math.hypot(nx, ny, nz);
-          sImg.data[p] = Math.round((nx * inv * 0.5 + 0.5) * 255);
-          sImg.data[p + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
-          sImg.data[p + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
-          sImg.data[p + 3] = Math.round((1.0 - Math.pow(r2, 2.5)) * 255);
-        } else {
-          sImg.data[p] = 128;
-          sImg.data[p + 1] = 128;
-          sImg.data[p + 2] = 255;
-          sImg.data[p + 3] = 0;
-        }
-      }
-    }
-    sCtx.putImageData(sImg, 0, 0);
-
-    this.normalTexture = new THREE.CanvasTexture(this.normalCanvas);
-    this.normalTexture.wrapS = THREE.RepeatWrapping;
-    this.normalTexture.wrapT = THREE.ClampToEdgeWrapping;
-
-    this.roughnessTexture = new THREE.CanvasTexture(this.roughCanvas);
-    this.roughnessTexture.wrapS = THREE.RepeatWrapping;
-    this.roughnessTexture.wrapT = THREE.ClampToEdgeWrapping;
-
-    // Offscreen fog helper canvas
-    this.fogCanvas = document.createElement('canvas');
-    this.fogCanvas.width = this.fogW;
-    this.fogCanvas.height = this.fogH;
-    this.fogCtx = this.fogCanvas.getContext('2d');
-    this.fogImg = this.fogCtx.createImageData(this.fogW, this.fogH);
-
-    // Droplets in normalized UV [0..1, 0..1] (y=0 top of glass wall, y=1 bottom)
+    // Seed initial droplets in normalized cylindrical coords:
+    // u in [0,1) azimuth, y in [0.92, 2.46] height along clear upper jar wall
     this.droplets = [];
-    for (let i = 0; i < 240; i++) {
+    const initCount = Math.round(this.maxDrops * 0.55);
+    for (let i = 0; i < initCount; i++) {
       this.droplets.push({
         u: Math.random(),
-        v: 0.14 + Math.random() * 0.72,
-        r: 0.0028 + Math.random() * 0.0045,
+        y: 0.96 + Math.random() * 1.46,
+        r: 0.006 + Math.random() * 0.011,
         vy: 0,
       });
     }
 
     this._renderAccum = 0;
-    this.paintTextures();
+    this.paintMistTexture();
   }
 
   step(simState, dtReal) {
@@ -98,13 +73,11 @@ class CondensationSimulator {
     const fw = this.fogW;
     const fh = this.fogH;
     for (let j = 0; j < fh; j++) {
-      const v = j / (fh - 1);
-      // Fog concentrates in upper-mid glass zone (above soil line, below neck)
-      const band = v > 0.10 && v < 0.72 ? Math.sin(((v - 0.10) / 0.62) * Math.PI) : 0.05;
+      const v = j / (fh - 1); // 0 top .. 1 bottom of upper wall
+      const band = Math.sin(v * Math.PI);
       for (let i = 0; i < fw; i++) {
         const u = i / fw;
         const ang = u * Math.PI * 2;
-        // Sun-facing side warms and clears faster; shaded wall mists thicker
         const sunFacing = Math.max(0, Math.cos(ang - sunDirBias - 0.5));
         const targetFog = Math.max(
           0,
@@ -115,15 +88,13 @@ class CondensationSimulator {
       }
     }
 
-    // 2. Grow, nucleate, coalesce, and gravity-slide droplets
-    const maxDrops = 340;
-    const growthRate = (0.0005 + condNorm * 0.0018) * dt;
-
-    if (condNorm > 0.12 && this.droplets.length < maxDrops && Math.random() < condNorm * 0.65) {
+    // 2. Nucleate, grow, coalesce, and gravity-slide droplets
+    const growthRate = (0.0012 + condNorm * 0.0042) * dt;
+    if (condNorm > 0.12 && this.droplets.length < this.maxDrops && Math.random() < condNorm * 0.7) {
       this.droplets.push({
         u: Math.random(),
-        v: 0.12 + Math.random() * 0.56,
-        r: 0.0022 + Math.random() * 0.0024,
+        y: 1.0 + Math.random() * 1.42,
+        r: 0.005 + Math.random() * 0.005,
         vy: 0,
       });
     }
@@ -131,36 +102,38 @@ class CondensationSimulator {
     for (let i = this.droplets.length - 1; i >= 0; i--) {
       const d = this.droplets[i];
       const fi = Math.max(0, Math.min(fw - 1, Math.floor(d.u * fw)));
-      const fj = Math.max(0, Math.min(fh - 1, Math.floor(d.v * fh)));
+      const vNorm = Math.max(0, Math.min(1, 1 - (d.y - 0.92) / 1.56));
+      const fj = Math.max(0, Math.min(fh - 1, Math.floor(vNorm * fh)));
       const localFog = this.fog[fj * fw + fi];
 
-      // Grow in humid mist, shrink slowly when glass is dry
-      if (localFog > 0.15) {
+      if (localFog > 0.14) {
         d.r += growthRate * localFog;
       } else {
-        d.r -= dt * 0.0004;
+        d.r -= dt * 0.0011;
       }
 
-      // Gravity threshold -> slide downward, leaving clear wiped streak in fog!
-      if (d.r > 0.0095) {
-        d.vy = Math.min(0.14, d.vy + (d.r - 0.0085) * 1.6 * dt);
-        d.v += d.vy * dt;
+      // Gravity threshold -> slide downward wiping clear streak through mist veil
+      if (d.r > 0.021) {
+        d.vy = Math.min(0.45, d.vy + (d.r - 0.019) * 3.8 * dt);
+        d.y -= d.vy * dt;
         d.u = (d.u + (Math.random() - 0.5) * 0.003 * dt * 20 + 1) % 1;
-        // Wipe fog clear along droplet trail
+
         const wi = Math.max(0, Math.min(fw - 1, Math.floor(d.u * fw)));
-        const wj = Math.max(0, Math.min(fh - 1, Math.floor(d.v * fh)));
-        this.fog[wj * fw + wi] *= 0.08;
-        if (wj > 0) this.fog[(wj - 1) * fw + wi] *= 0.25;
+        const wj = Math.max(0, Math.min(fh - 1, Math.floor((1 - (d.y - 0.92) / 1.56) * fh)));
+        if (wj >= 0 && wj < fh) {
+          this.fog[wj * fw + wi] *= 0.06;
+          if (wj > 0) this.fog[(wj - 1) * fw + wi] *= 0.22;
+        }
       } else {
         d.vy = 0;
       }
 
-      if (d.r < 0.0016 || d.v > 0.74) {
+      if (d.r < 0.0038 || d.y < 0.91) {
         this.droplets.splice(i, 1);
       }
     }
 
-    // 3. Coalescence pass (conserving area: r_new = sqrt(r1^2 + r2^2))
+    // 3. Coalescence pass conserving area (r_new = hypot(r1, r2))
     for (let i = 0; i < this.droplets.length; i++) {
       const a = this.droplets[i];
       if (!a) continue;
@@ -169,11 +142,11 @@ class CondensationSimulator {
         if (!b) continue;
         let du = Math.abs(a.u - b.u);
         if (du > 0.5) du = 1 - du;
-        const dv = a.v - b.v;
-        const distSq = du * du * 4 + dv * dv;
-        const sumR = (a.r + b.r) * 1.1;
-        if (distSq < sumR * sumR) {
-          a.r = Math.min(0.017, Math.hypot(a.r, b.r));
+        const dx = du * 6.8;
+        const dy = a.y - b.y;
+        const sumR = (a.r + b.r) * 1.15;
+        if (dx * dx + dy * dy < sumR * sumR) {
+          a.r = Math.min(0.036, Math.hypot(a.r, b.r));
           a.vy = Math.max(a.vy, b.vy);
           this.droplets.splice(j, 1);
           j--;
@@ -182,76 +155,39 @@ class CondensationSimulator {
     }
 
     this._renderAccum += dt;
-    const uploadInterval = this.isMobile ? 0.085 : 0.05;
-    if (this._renderAccum >= uploadInterval) {
+    if (this._renderAccum >= (this.isMobile ? 0.1 : 0.06)) {
       this._renderAccum = 0;
-      this.paintTextures();
+      this.paintMistTexture();
     }
   }
 
-  paintTextures() {
-    const w = this.texW;
-    const h = this.texH;
-    const nCtx = this.normalCtx;
-    const rCtx = this.roughCtx;
-
-    // 1. Paint micro-beaded fog roughness (0.025 clear glass -> 0.42 frosted mist, capped so interior stays crisp!)
-    const fData = this.fogImg.data;
+  paintMistTexture() {
+    const data = this.mistImg.data;
     for (let i = 0; i < this.fog.length; i++) {
       const f = Math.min(1, Math.max(0, this.fog[i]));
-      // Three.js roughnessMap reads green channel * material.roughness
-      // Keep base material.roughness = 1.0 and drive actual roughness [0.025 .. 0.44] in texture!
-      const val = Math.round((0.025 + f * 0.41) * 255);
       const p = i * 4;
-      fData[p] = val;
-      fData[p + 1] = val;
-      fData[p + 2] = val;
-      fData[p + 3] = 255;
+      data[p] = 228;
+      data[p + 1] = 242;
+      data[p + 2] = 238;
+      // Subtle translucent mist veil (max alpha ~0.22 so interior stays crisp and vibrant!)
+      data[p + 3] = Math.round(f * 58);
     }
-    this.fogCtx.putImageData(this.fogImg, 0, 0);
-
-    rCtx.save();
-    rCtx.imageSmoothingEnabled = true;
-    rCtx.drawImage(this.fogCanvas, 0, 0, w, h);
-    rCtx.restore();
-
-    // 2. Flat neutral tangent-space normal background
-    nCtx.fillStyle = 'rgb(128, 128, 255)';
-    nCtx.fillRect(0, 0, w, h);
-
-    // 3. Stamp glossy hemispherical droplet normals + clear mirror-smooth roughness inside droplets
-    for (let i = 0; i < this.droplets.length; i++) {
-      const d = this.droplets[i];
-      const cx = d.u * w;
-      const cy = d.v * h;
-      const pxR = Math.max(2.2, d.r * w * 1.15);
-
-      nCtx.drawImage(this.dropSprite, cx - pxR, cy - pxR, pxR * 2, pxR * 2);
-
-      // Droplets are glossy liquid water (roughness ~ 0.015)
-      rCtx.fillStyle = 'rgb(4, 4, 4)';
-      rCtx.beginPath();
-      rCtx.arc(cx, cy, pxR * 0.9, 0, Math.PI * 2);
-      rCtx.fill();
-    }
-
-    this.normalTexture.needsUpdate = true;
-    this.roughnessTexture.needsUpdate = true;
+    this.mistCtx.putImageData(this.mistImg, 0, 0);
+    this.mistTexture.needsUpdate = true;
   }
 }
 
 export function buildJarAndCondensation(scene, textures, opts = {}) {
+  const isMobile = Boolean(opts.isMobile);
   const group = new THREE.Group();
   scene.add(group);
 
-  const condensationSim = new CondensationSimulator(Boolean(opts.isMobile));
+  const condensationSim = new CondensationSimulator(isMobile);
 
-  // 1. Lathed Borosilicate Apothecary Bell Jar (outer radius 1.12, height 2.86)
-  // UV v runs bottom (0) -> top (1), flip in simulator orientation nicely
+  // 1. Non-degenerate Lathed Borosilicate Bell Jar Wall (open bottom closed cleanly with bevel disc, NO zero-radius pole)
   const profile = [
-    new THREE.Vector2(0.0, 0.005),
-    new THREE.Vector2(1.06, 0.005),
-    new THREE.Vector2(1.11, 0.03),
+    new THREE.Vector2(1.06, 0.018),
+    new THREE.Vector2(1.11, 0.04),
     new THREE.Vector2(1.12, 0.12),
     new THREE.Vector2(1.12, 2.25),
     new THREE.Vector2(1.06, 2.42),
@@ -262,51 +198,114 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     new THREE.Vector2(0.71, 2.89),
     new THREE.Vector2(0.66, 2.86),
   ];
-  const jarGeo = new THREE.LatheGeometry(profile, 72);
-  // Flip V on LatheGeometry so v=0 is top and v=1 is bottom for gravity trails
-  const uvAttr = jarGeo.attributes.uv;
-  for (let i = 0; i < uvAttr.count; i++) {
-    uvAttr.setY(i, 1.0 - uvAttr.getY(i));
-  }
+  const jarGeo = new THREE.LatheGeometry(profile, 64);
 
+  // Crystal-clear physical transparent glass (100% compatible across mobile & desktop GPUs)
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf7fffc,
-    metalness: 0.0,
-    roughness: 1.0, // modulated [0.025..0.44] by condensation roughnessMap
-    roughnessMap: condensationSim.roughnessTexture,
-    normalMap: condensationSim.normalTexture,
-    normalScale: new THREE.Vector2(0.62, 0.62),
-    transmission: 0.96,
+    color: 0xe6f7f0,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    roughness: 0.04,
+    metalness: 0.04,
     ior: 1.51,
-    thickness: 0.34,
-    attenuationColor: new THREE.Color(0xdaf2e8),
-    attenuationDistance: 4.5,
-    specularIntensity: 1.0,
-    envMapIntensity: 1.4,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.04,
+    reflectivity: 1.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 2.1,
+    side: THREE.FrontSide,
   });
 
   const jarMesh = new THREE.Mesh(jarGeo, glassMat);
   jarMesh.renderOrder = 2;
   group.add(jarMesh);
 
-  // Subtle top lip thickness highlight ring
+  // Borosilicate Fresnel Optical Rim Shell (gives crisp glass thickness reflections along silhouettes)
+  const fresnelMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    uniforms: {
+      uRimColor: { value: new THREE.Color(0xc4ece0) },
+    },
+    vertexShader: `
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uRimColor;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 N = normalize(vNormalV + vec3(1e-5));
+        vec3 V = normalize(vViewPos + vec3(1e-5));
+        float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 3.1);
+        gl_FragColor = vec4(uRimColor, fresnel * 0.42);
+      }
+    `,
+  });
+  const fresnelMesh = new THREE.Mesh(jarGeo, fresnelMat);
+  fresnelMesh.renderOrder = 3;
+  group.add(fresnelMesh);
+
+  // Rolled top glass lip ring
   const rimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(0.695, 0.024, 14, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0xe6f8f0,
-      transmission: 0.88,
-      roughness: 0.05,
-      ior: 1.51,
-      thickness: 0.15,
+      color: 0xdff5ec,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      roughness: 0.04,
+      clearcoat: 1.0,
+      envMapIntensity: 2.2,
     })
   );
   rimMesh.rotation.x = Math.PI / 2;
   rimMesh.position.y = 2.865;
+  rimMesh.renderOrder = 3;
   group.add(rimMesh);
 
-  // 2. Animated Beveled Cork Stopper
+  // 2. Inner Condensation Mist Veil (alpha-only, wiped clear in streaks by sliding droplets)
+  const mistVeilGeo = new THREE.CylinderGeometry(1.105, 1.105, 1.54, 48, 1, true);
+  const mistVeilMat = new THREE.MeshBasicMaterial({
+    map: condensationSim.mistTexture,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  const mistVeilMesh = new THREE.Mesh(mistVeilGeo, mistVeilMat);
+  mistVeilMesh.position.y = 1.69;
+  mistVeilMesh.renderOrder = 4;
+  group.add(mistVeilMesh);
+
+  // 3. Real 3D GPU-Instanced Hemispherical Water Droplets on Inner Jar Wall
+  const dropGeo = new THREE.SphereGeometry(1, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  dropGeo.rotateX(Math.PI / 2); // dome bulges outward along +Z for lookAt alignment
+  const dropMat = new THREE.MeshPhysicalMaterial({
+    color: 0xebfaff,
+    transparent: true,
+    opacity: 0.54,
+    depthWrite: false,
+    roughness: 0.03,
+    metalness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 2.4,
+  });
+  const dropMesh = new THREE.InstancedMesh(dropGeo, dropMat, condensationSim.maxDrops);
+  dropMesh.renderOrder = 5;
+  group.add(dropMesh);
+
+  // 4. Animated Beveled Cork Stopper
   const corkGeo = new THREE.CylinderGeometry(0.70, 0.635, 0.34, 48, 4);
   const corkMat = new THREE.MeshStandardMaterial({
     map: textures.corkMap,
@@ -321,7 +320,6 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkMesh.receiveShadow = true;
   corkGroup.add(corkMesh);
 
-  // Small brass pull ring on top of cork
   const brassRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.065, 0.011, 10, 24),
     new THREE.MeshStandardMaterial({ color: 0xb5914a, roughness: 0.32, metalness: 0.85 })
@@ -330,11 +328,11 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkGroup.add(brassRing);
 
   const corkClosedPos = new THREE.Vector3(0, 2.86, 0);
-  const corkOpenPos = new THREE.Vector3(1.42, 0.17, 0.55); // rests cleanly on walnut tabletop beside jar when unsealed!
+  const corkOpenPos = new THREE.Vector3(1.42, 0.17, 0.55);
   corkGroup.position.copy(corkClosedPos);
   group.add(corkGroup);
 
-  // 3. Visible False-Bottom LECA Water Table Meniscus Ring (sleek torus waterline so 3D LECA pebbles remain visible)
+  // 5. Visible False-Bottom LECA Water Table Meniscus Ring
   const waterRingGeo = new THREE.TorusGeometry(1.061, 0.008, 10, 64);
   waterRingGeo.rotateX(Math.PI / 2);
   const waterRingMat = new THREE.MeshStandardMaterial({
@@ -348,7 +346,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   waterRing.position.y = 0.14;
   group.add(waterRing);
 
-  let displayMode = 'condensation'; // 'condensation' | 'crystal' | 'hidden'
+  const dummy = new THREE.Object3D();
+  const lookTarget = new THREE.Vector3();
+  let displayMode = 'condensation';
   let corkAnimT = 0;
 
   return {
@@ -358,21 +358,22 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       displayMode = mode;
       if (mode === 'hidden') {
         jarMesh.visible = false;
+        fresnelMesh.visible = false;
         rimMesh.visible = false;
+        mistVeilMesh.visible = false;
+        dropMesh.visible = false;
       } else if (mode === 'crystal') {
         jarMesh.visible = true;
+        fresnelMesh.visible = true;
         rimMesh.visible = true;
-        glassMat.roughnessMap = null;
-        glassMat.normalMap = null;
-        glassMat.roughness = 0.025;
-        glassMat.needsUpdate = true;
+        mistVeilMesh.visible = false;
+        dropMesh.visible = false;
       } else {
         jarMesh.visible = true;
+        fresnelMesh.visible = true;
         rimMesh.visible = true;
-        glassMat.roughnessMap = condensationSim.roughnessTexture;
-        glassMat.normalMap = condensationSim.normalTexture;
-        glassMat.roughness = 1.0;
-        glassMat.needsUpdate = true;
+        mistVeilMesh.visible = true;
+        dropMesh.visible = true;
       }
     },
     getDisplayMode() {
@@ -381,23 +382,40 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     update(simState, dtReal) {
       if (displayMode === 'condensation') {
         condensationSim.step(simState, dtReal);
+
+        const drops = condensationSim.droplets;
+        const count = Math.min(condensationSim.maxDrops, drops.length);
+        dropMesh.count = count;
+        for (let i = 0; i < count; i++) {
+          const d = drops[i];
+          const ang = d.u * Math.PI * 2;
+          const rad = jarRadiusAtY(d.y) - 0.012;
+          const x = Math.cos(ang) * rad;
+          const z = Math.sin(ang) * rad;
+          dummy.position.set(x, d.y, z);
+          lookTarget.set(x * 2, d.y, z * 2);
+          dummy.lookAt(lookTarget);
+          // Slightly elongate vertically when sliding
+          const stretch = 1.0 + Math.min(0.65, d.vy * 1.4);
+          dummy.scale.set(d.r, d.r * stretch, d.r * 0.55);
+          dummy.updateMatrix();
+          dropMesh.setMatrixAt(i, dummy.matrix);
+        }
+        dropMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // Smoothly lift & set cork on tabletop when unsealed, or seat it back onto the neck when sealed
       const targetT = simState.sealed ? 0 : 1;
       corkAnimT += (targetT - corkAnimT) * Math.min(1, dtReal * 5.0);
       if (corkAnimT < 0.01) {
         corkGroup.position.copy(corkClosedPos);
         corkGroup.rotation.set(0, 0, 0);
       } else {
-        // Parabolic lift arc over the jar rim
         const arcY = Math.sin(corkAnimT * Math.PI) * 0.95;
         corkGroup.position.lerpVectors(corkClosedPos, corkOpenPos, corkAnimT);
         corkGroup.position.y += arcY;
         corkGroup.rotation.z = -corkAnimT * 0.25;
       }
 
-      // False-bottom water table meniscus height rises/falls with drainageWaterG
       const hFrac = Math.max(0.02, Math.min(1.0, simState.waterTableHeightFrac));
       waterRing.visible = hFrac > 0.04;
       waterRing.position.y = 0.075 + hFrac * 0.21;

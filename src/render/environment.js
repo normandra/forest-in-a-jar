@@ -104,13 +104,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   const shadowSize = isMobile ? 1024 : 2048;
   sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   sunLight.shadow.camera.near = 0.5;
-  sunLight.shadow.camera.far = 16;
-  sunLight.shadow.camera.left = -2.2;
-  sunLight.shadow.camera.right = 2.2;
-  sunLight.shadow.camera.top = 3.2;
-  sunLight.shadow.camera.bottom = -1.2;
+  sunLight.shadow.camera.far = 20;
+  sunLight.shadow.camera.left = -4.5;
+  sunLight.shadow.camera.right = 4.5;
+  sunLight.shadow.camera.top = 4.8;
+  sunLight.shadow.camera.bottom = -4.5;
   sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.015;
+  sunLight.shadow.normalBias = 0.02;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(0xaecae8, 0x262018, 0.72);

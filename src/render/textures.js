@@ -15,31 +15,35 @@ function hash2D(x, y, seed = 17) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-function valueNoise2D(x, y, seed = 17, periodX = 0) {
+function valueNoise2D(x, y, seed = 17, periodX = 0, periodY = 0) {
   const xi0 = Math.floor(x);
-  const yi = Math.floor(y);
+  const yi0 = Math.floor(y);
   const xf = x - xi0;
-  const yf = y - yi;
+  const yf = y - yi0;
   const u = xf * xf * (3 - 2 * xf);
   const v = yf * yf * (3 - 2 * yf);
   const wrapX = (ix) => (periodX > 0 ? ((ix % periodX) + periodX) % periodX : ix);
+  const wrapY = (iy) => (periodY > 0 ? ((iy % periodY) + periodY) % periodY : iy);
   const xi = wrapX(xi0);
   const xi1 = wrapX(xi0 + 1);
+  const yi = wrapY(yi0);
+  const yi1 = wrapY(yi0 + 1);
   const a = hash2D(xi, yi, seed);
   const b = hash2D(xi1, yi, seed);
-  const c = hash2D(xi, yi + 1, seed);
-  const d = hash2D(xi1, yi + 1, seed);
+  const c = hash2D(xi, yi1, seed);
+  const d = hash2D(xi1, yi1, seed);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-function fbm2D(x, y, octaves = 4, seed = 17, periodX = 0) {
+function fbm2D(x, y, octaves = 4, seed = 17, periodX = 0, periodY = 0) {
   let sum = 0;
   let amp = 0.5;
   let freq = 1;
   let norm = 0;
   for (let o = 0; o < octaves; o++) {
     const px = periodX > 0 ? periodX * freq : 0;
-    sum += amp * valueNoise2D(x * freq, y * freq, seed + o * 31, px);
+    const py = periodY > 0 ? periodY * freq : 0;
+    sum += amp * valueNoise2D(x * freq, y * freq, seed + o * 31, px, py);
     norm += amp;
     amp *= 0.5;
     freq *= 2;
@@ -99,7 +103,7 @@ function makeCanvasTexture(width, height, drawFn, colorSpace = THREE.SRGBColorSp
 }
 
 export function createProceduralTextures() {
-  // 1. Dark Walnut Tabletop (Rich woodgrain + subtle normal)
+  // 1. Dark Walnut Tabletop (Seamless 2D periodic woodgrain + normal)
   const walnutH = new Float32Array(512 * 512);
   const walnutMap = makeCanvasTexture(512, 512, (ctx, w, h) => {
     const img = ctx.createImageData(w, h);
@@ -107,9 +111,9 @@ export function createProceduralTextures() {
       for (let x = 0; x < w; x++) {
         const nx = x / w;
         const ny = y / h;
-        const grain = fbm2D(nx * 3.5, ny * 26.0, 5, 101);
-        const rings = 0.5 + 0.5 * Math.sin((ny * 14 + grain * 2.6) * Math.PI * 2);
-        const fine = fbm2D(nx * 40, ny * 180, 2, 202);
+        const grain = fbm2D(nx * 4, ny * 24, 5, 101, 4, 24);
+        const rings = 0.5 + 0.5 * Math.sin((ny * 12 + grain * 2.4) * Math.PI * 2);
+        const fine = fbm2D(nx * 32, ny * 128, 2, 202, 32, 128);
         const tone = 0.42 * rings + 0.38 * grain + 0.2 * fine;
         walnutH[y * w + x] = tone;
         const p = (y * w + x) * 4;
@@ -121,20 +125,24 @@ export function createProceduralTextures() {
     }
     ctx.putImageData(img, 0, 0);
   });
-  walnutMap.repeat.set(2, 2);
-  const walnutNormal = heightToNormalTexture(walnutH, 512, 512, 1.4);
-  walnutNormal.repeat.set(2, 2);
+  walnutMap.repeat.set(3, 3);
+  const walnutNormal = heightToNormalTexture(walnutH, 512, 512, 1.3);
+  walnutNormal.repeat.set(3, 3);
 
-  // 2. Porous Cork Stopper
-  const corkH = new Float32Array(256 * 256);
-  const corkMap = makeCanvasTexture(256, 256, (ctx, w, h) => {
+  // 2. High-Res Smooth Porous Cork Stopper (512x512 seamless)
+  const corkH = new Float32Array(512 * 512);
+  const corkMap = makeCanvasTexture(512, 512, (ctx, w, h) => {
     const img = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const cell = fbm2D((x / w) * 18, (y / h) * 18, 4, 303);
-        const pit = fbm2D((x / w) * 44, (y / h) * 44, 2, 309);
-        const isPore = pit < 0.34 ? 0.35 : 1.0;
-        const t = cell * isPore;
+        const nx = x / w;
+        const ny = y / h;
+        const cell = fbm2D(nx * 24, ny * 24, 4, 303, 24, 24);
+        const pit = fbm2D(nx * 56, ny * 56, 3, 309, 56, 56);
+        // Smooth organic pore blending instead of hard pixelated cutoff
+        const poreMix = Math.max(0, Math.min(1, (pit - 0.34) * 5.0));
+        const poreSmooth = poreMix * poreMix * (3 - 2 * poreMix);
+        const t = cell * (0.42 + 0.58 * poreSmooth);
         corkH[y * w + x] = t;
         const p = (y * w + x) * 4;
         img.data[p] = Math.round(92 + t * 88);
@@ -145,12 +153,12 @@ export function createProceduralTextures() {
     }
     ctx.putImageData(img, 0, 0);
   });
-  const corkNormal = heightToNormalTexture(corkH, 256, 256, 3.2);
+  const corkNormal = heightToNormalTexture(corkH, 512, 512, 2.2);
 
   // 3. High-Res Isotropic Seamless Stratified Soil Cross-Section (768x384)
   // Top (v=1) = rich crumbly dark humus with branching white rootlets; mid-low = black charcoal; bottom = rounded LECA pebbles
-  const sW = 768;
-  const sH = 384;
+  const sW = 1024;
+  const sH = 512;
   const strataH = new Float32Array(sW * sH);
   const strataMap = makeCanvasTexture(sW, sH, (ctx, w, h) => {
     const img = ctx.createImageData(w, h);
@@ -167,24 +175,8 @@ export function createProceduralTextures() {
         const micro = fbm2D(u * 256, v * 32.0, 2, 439, 256);
         let r, g, b, ht;
 
-        if (vw < 0.32) {
-          // Bottom LECA drainage clay pebbles: smooth rounded cellular pebbles + dark wet interstitial pores
-          const pCell = fbm2D(u * 48, v * 6.0, 3, 444, 48);
-          const pRound = Math.sin(u * Math.PI * 2 * 36 + pCell * 4.5) * Math.sin(v * 26 + pCell * 4.5);
-          const mixRaw = Math.max(0, Math.min(1, (pCell - 0.36) * 3.8 + pRound * 0.45));
-          const pebMix = mixRaw * mixRaw * (3 - 2 * mixRaw);
-          ht = 0.14 + pebMix * 0.82;
-          const rVoid = 20 + crumb * 12;
-          const gVoid = 14 + crumb * 9;
-          const bVoid = 12 + crumb * 8;
-          const rPeb = 82 + pCell * 54 + crumb * 18;
-          const gPeb = 45 + pCell * 28 + crumb * 10;
-          const bPeb = 31 + pCell * 20;
-          r = rVoid + (rPeb - rVoid) * pebMix;
-          g = gVoid + (gPeb - gVoid) * pebMix;
-          b = bVoid + (bPeb - bVoid) * pebMix;
-        } else if (vw < 0.41) {
-          // Activated horticultural charcoal layer (crushed angular carbon chunks)
+        if (vw < 0.16) {
+          // Activated horticultural charcoal layer at base of upper strata cylinder (y = 0.29..0.38)
           ht = 0.22 + crumb * 0.75;
           const glint = micro > 0.78 ? 36 : 0;
           r = 12 + gran * 16 + glint;
@@ -200,10 +192,10 @@ export function createProceduralTextures() {
           const rwDist = Math.abs(rootWave - 0.5);
           const rbDist = Math.abs(rootBranch - 0.48);
           const rootBlend =
-            vw > 0.48
+            vw > 0.25
               ? Math.max(
                   rwDist < 0.0032 ? 1 - rwDist / 0.0032 : 0,
-                  vw > 0.64 && rbDist < 0.0024 ? (1 - rbDist / 0.0024) * 0.75 : 0
+                  vw > 0.48 && rbDist < 0.0024 ? (1 - rbDist / 0.0024) * 0.75 : 0
                 )
               : 0;
 

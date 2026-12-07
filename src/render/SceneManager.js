@@ -34,6 +34,11 @@ export const CAMERA_PRESETS = {
     pos: [0.58, 1.26, 1.42],
     target: [0.05, 0.88, 0.12],
   },
+  top: {
+    label: 'Top View',
+    pos: [0.05, 4.95, 1.05],
+    target: [0, 0.95, 0],
+  },
 };
 
 export class SceneManager {

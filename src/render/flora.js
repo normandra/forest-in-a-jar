@@ -195,17 +195,17 @@ export function buildFlora(scene, textures, hardscape) {
     return y;
   }
 
-  // Shorter, fuller velvety moss sprig (replaces pale tall spikes with rich velvety forest moss carpet)
-  const tuftGeo = new THREE.ConeGeometry(0.0115, 0.036, 4, 2);
-  tuftGeo.translate(0, 0.018, 0);
+  // Shorter, finer velvety moss sprig (blends into dense emerald velvet carpet instead of thick mint pyramids)
+  const tuftGeo = new THREE.ConeGeometry(0.0072, 0.030, 5, 2);
+  tuftGeo.translate(0, 0.015, 0);
   const tPos = tuftGeo.attributes.position;
   for (let i = 0; i < tPos.count; i++) {
     const py = tPos.getY(i);
-    tPos.setX(i, tPos.getX(i) + py * py * 3.0);
+    tPos.setX(i, tPos.getX(i) + py * py * 3.2);
   }
   tuftGeo.computeVertexNormals();
 
-  const mossTuftCount = 3600;
+  const mossTuftCount = 3800;
   const mossTuftMat = createSubsurfaceFoliageMaterial(
     { color: 0xffffff, roughness: 0.80 }
   );
@@ -218,21 +218,21 @@ export function buildFlora(scene, textures, hardscape) {
 
   for (let i = 0; i < mossTuftCount; i++) {
     let mx, mz, my;
-    if (i < 3100) {
+    if (i < 3300) {
       const c = cushionCenters[i % cushionCenters.length];
       const ang = rng() * Math.PI * 2;
-      const rad = Math.sqrt(rng()) * 1.12;
+      const rad = Math.sqrt(rng()) * 1.06;
       mx = c.x + Math.cos(ang) * c.rx * rad;
       mz = c.z + Math.sin(ang) * c.rz * rad;
-      if (Math.hypot(mx, mz) > 0.96) {
-        const s = 0.95 / Math.hypot(mx, mz);
+      if (Math.hypot(mx, mz) > 0.94) {
+        const s = 0.93 / Math.hypot(mx, mz);
         mx *= s;
         mz *= s;
       }
       my = mossSurfaceY(mx, mz);
     } else {
       // Epiphytic moss hugging the gnarled bogwood trunk & fork
-      const useFork = i > 3420;
+      const useFork = i > 3620;
       const curveRef = useFork ? hardscape.twigCurve : hardscape.mainCurve;
       const t = 0.08 + rng() * 0.74;
       const pt = curveRef.getPointAt(t);
@@ -259,23 +259,33 @@ export function buildFlora(scene, textures, hardscape) {
   mossTufts.instanceColor.needsUpdate = true;
   group.add(mossTufts);
 
-  // Delicate Moss Sporophyte Capsules (42 stalks + 42 capsules consolidated into 2 InstancedMeshes!)
+  // Delicate Moss Sporophyte Capsules (kept outside Fittonia rosettes so stalks never pierce leaves)
   const sporoCount = 42;
   const sporoGroup = new THREE.Group();
-  const stalkGeo = new THREE.CylinderGeometry(0.0022, 0.003, 0.12, 5);
-  stalkGeo.translate(0, 0.06, 0);
-  const capGeo = new THREE.CapsuleGeometry(0.0065, 0.014, 4, 6);
+  const stalkGeo = new THREE.CylinderGeometry(0.0020, 0.0028, 0.11, 5);
+  stalkGeo.translate(0, 0.055, 0);
+  const capGeo = new THREE.CapsuleGeometry(0.006, 0.013, 4, 6);
   const stalkMat = new THREE.MeshStandardMaterial({ color: 0x8b6e35, roughness: 0.55 });
   const capMat = new THREE.MeshStandardMaterial({ color: 0xc29842, roughness: 0.45 });
   const stalkInst = new THREE.InstancedMesh(stalkGeo, stalkMat, sporoCount);
   const capInst = new THREE.InstancedMesh(capGeo, capMat, sporoCount);
   const capDummy = new THREE.Object3D();
+  const fitCenters = [
+    [-0.02, 0.06],
+    [-0.22, 0.22],
+    [0.18, 0.24],
+  ];
   for (let i = 0; i < sporoCount; i++) {
-    const c = cushionCenters[i % 3];
-    const ang = rng() * Math.PI * 2;
-    const rad = rng() * 0.65;
-    const sx = c.x + Math.cos(ang) * c.rx * rad;
-    const sz = c.z + Math.sin(ang) * c.rz * rad;
+    let sx = 0, sz = 0;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const c = cushionCenters[(i + attempt) % 3];
+      const ang = rng() * Math.PI * 2;
+      const rad = 0.25 + rng() * 0.55;
+      sx = c.x + Math.cos(ang) * c.rx * rad;
+      sz = c.z + Math.sin(ang) * c.rz * rad;
+      const nearFit = fitCenters.some(([fx, fz]) => Math.hypot(sx - fx, sz - fz) < 0.24);
+      if (!nearFit && Math.hypot(sx, sz) < 0.85) break;
+    }
     const sy = mossSurfaceY(sx, sz);
     const tiltZ = (rng() - 0.5) * 0.25;
     dummy.position.set(sx, sy, sz);
@@ -284,7 +294,7 @@ export function buildFlora(scene, textures, hardscape) {
     dummy.updateMatrix();
     stalkInst.setMatrixAt(i, dummy.matrix);
 
-    capDummy.position.set(sx - Math.sin(tiltZ) * 0.122, sy + Math.cos(tiltZ) * 0.122, sz);
+    capDummy.position.set(sx - Math.sin(tiltZ) * 0.112, sy + Math.cos(tiltZ) * 0.112, sz);
     capDummy.rotation.set(0, 0, tiltZ + 0.75);
     capDummy.scale.setScalar(1);
     capDummy.updateMatrix();
@@ -293,20 +303,20 @@ export function buildFlora(scene, textures, hardscape) {
   sporoGroup.add(stalkInst, capInst);
   group.add(sporoGroup);
 
-  // --- 2. Arched Woodland Ferns (3 staggered crowns, 22 fronds) + Coiled Fiddlehead Croziers ---
+  // --- 2. Arched Woodland Ferns (3 staggered crowns, 22 fronds sized cleanly inside 1.07 glass radius) ---
   const fernGroup = new THREE.Group();
   group.add(fernGroup);
   const fernMat = createSubsurfaceFoliageMaterial(
     { color: 0x22641e, roughness: 0.46 }
   );
-  const frondGeoLong = createFernFrondGeometry(0.84, 0.27, 0.42);
-  const frondGeoMid = createFernFrondGeometry(0.62, 0.22, 0.32);
-  const frondGeoSmall = createFernFrondGeometry(0.45, 0.16, 0.22);
+  const frondGeoLong = createFernFrondGeometry(0.58, 0.21, 0.34);
+  const frondGeoMid = createFernFrondGeometry(0.46, 0.18, 0.27);
+  const frondGeoSmall = createFernFrondGeometry(0.34, 0.14, 0.20);
 
   const fernCrowns = [
-    { x: -0.34, z: -0.28, fronds: 9, baseYaw: 0.3 },
-    { x: 0.34, z: -0.10, fronds: 7, baseYaw: 1.9 },
-    { x: -0.04, z: -0.46, fronds: 6, baseYaw: 0.9 },
+    { x: -0.26, z: -0.22, fronds: 9, baseYaw: 0.3 },
+    { x: 0.26, z: -0.08, fronds: 7, baseYaw: 1.9 },
+    { x: -0.02, z: -0.34, fronds: 6, baseYaw: 0.9 },
   ];
   const fernPivots = [];
 
@@ -591,13 +601,13 @@ export function buildFlora(scene, textures, hardscape) {
         fp.pivot.rotation.x = fp.baseTilt + wilt * 0.34 + sway;
       }
 
-      // Moss hydration lushness & thickness
+      // Moss hydration lushness & thickness (deep rich forest emerald cushion base)
       const mossHyd = Math.min(1, simState.mossWaterG / Math.max(25, simState.mossC * 7.5));
       const mossThick = Math.max(0.6, Math.min(1.25, 0.72 + (simState.mossC / 6.1) * 0.28));
       mossCushionMat.color.setRGB(
-        0.13 + (1 - mossHyd) * 0.14,
-        0.34 + mossHyd * 0.08,
-        0.10 + (1 - mossHyd) * 0.03
+        0.045 + (1 - mossHyd) * 0.055,
+        0.135 + mossHyd * 0.045,
+        0.035 + (1 - mossHyd) * 0.015
       );
       mossTufts.visible = true;
       sporoGroup.scale.y = 0.7 + mossHyd * 0.35;

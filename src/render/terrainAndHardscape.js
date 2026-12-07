@@ -30,10 +30,10 @@ export function buildTerrainAndHardscape(scene, textures) {
   scene.add(group);
   const rng = createRng(1402);
 
-  // 1. Outer Stratified Soil Cross-Section Cylinder (y = 0.065 to 0.85)
-  // Supports live vertical wetting-front darkening via vertexColors driven by 6-layer Richards profile
-  const strataHeight = 0.785;
-  const strataGeo = new THREE.CylinderGeometry(1.064, 1.052, strataHeight, 72, 16, true);
+  // 1. Upper Stratified Charcoal + Humus Soil Cylinder (y = 0.29 to 0.85)
+  // Lower LECA drainage zone (y = 0.065 to 0.29) uses real 3D packed pebbles over dark wet core (zero wall z-fighting!)
+  const strataHeight = 0.56;
+  const strataGeo = new THREE.CylinderGeometry(1.064, 1.058, strataHeight, 72, 14, true);
   const sPos = strataGeo.attributes.position;
   const sCol = new Float32Array(sPos.count * 3);
   sCol.fill(1.0);
@@ -42,30 +42,38 @@ export function buildTerrainAndHardscape(scene, textures) {
   const strataMat = new THREE.MeshStandardMaterial({
     map: textures.strataMap,
     normalMap: textures.strataNormal,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    normalScale: new THREE.Vector2(0.70, 0.70),
     roughness: 0.88,
     metalness: 0.02,
     vertexColors: true,
     color: new THREE.Color(0xffffff),
   });
   const strataWall = new THREE.Mesh(strataGeo, strataMat);
-  strataWall.position.y = 0.065 + strataHeight * 0.5;
+  strataWall.position.y = 0.29 + strataHeight * 0.5;
   strataWall.rotation.y = Math.PI;
   strataWall.receiveShadow = true;
   group.add(strataWall);
 
+  // Dark wet inner core behind LECA drainage zone (r = 0.96, y = 0.065..0.295)
+  const lecaCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.96, 0.955, 0.23, 48, 1, false),
+    new THREE.MeshStandardMaterial({ color: 0x211610, roughness: 0.75, metalness: 0.02 })
+  );
+  lecaCore.position.y = 0.065 + 0.115;
+  group.add(lecaCore);
+
   // Bottom dark clay disc closing the base cleanly
   const baseDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(1.052, 48),
-    new THREE.MeshStandardMaterial({ color: 0x1b1410, roughness: 0.95 })
+    new THREE.CircleGeometry(1.058, 48),
+    new THREE.MeshStandardMaterial({ color: 0x1b1410, roughness: 0.95, side: THREE.DoubleSide })
   );
   baseDisc.rotation.x = Math.PI / 2;
   baseDisc.position.y = 0.065;
   group.add(baseDisc);
 
-  // 2. Dense Multi-Tone 3D LECA Expanded Clay Drainage Pebbles tucked cleanly behind glass & rim
-  const lecaCount = 260;
-  const lecaGeo = new THREE.DodecahedronGeometry(0.038, 1);
+  // 2. Dense Multi-Tone 3D LECA Expanded Clay Drainage Pebbles packed cleanly between core (0.96) and water/glass (1.07)
+  const lecaCount = 480;
+  const lecaGeo = new THREE.DodecahedronGeometry(0.029, 1);
   const lecaMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.82,
@@ -75,18 +83,18 @@ export function buildTerrainAndHardscape(scene, textures) {
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
   for (let i = 0; i < lecaCount; i++) {
-    const ang = (i / lecaCount) * Math.PI * 2 * 4 + rng() * 0.35;
-    const rad = 0.99 + rng() * 0.042;
-    const py = 0.092 + rng() * 0.195;
+    const ang = (i / lecaCount) * Math.PI * 2 * 6 + rng() * 0.25;
+    const rad = 0.97 + rng() * 0.065;
+    const py = 0.082 + rng() * 0.200;
     dummy.position.set(Math.cos(ang) * rad, py, Math.sin(ang) * rad);
     dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
-    const sx = 0.78 + rng() * 0.6;
-    const sy = 0.68 + rng() * 0.45;
-    const sz = 0.78 + rng() * 0.6;
+    const sx = 0.78 + rng() * 0.45;
+    const sy = 0.68 + rng() * 0.40;
+    const sz = 0.78 + rng() * 0.45;
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     lecaMesh.setMatrixAt(i, dummy.matrix);
-    cTmp.setHSL(0.038 + rng() * 0.032, 0.40 + rng() * 0.16, 0.22 + rng() * 0.14);
+    cTmp.setHSL(0.038 + rng() * 0.032, 0.42 + rng() * 0.16, 0.20 + rng() * 0.14);
     lecaMesh.setColorAt(i, cTmp);
   }
   lecaMesh.instanceColor.needsUpdate = true;
@@ -119,14 +127,40 @@ export function buildTerrainAndHardscape(scene, textures) {
       const b = a + 1;
       const c = (ir + 1) * stride + ia;
       const d = c + 1;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
+      // CCW winding from +Y: (b - a) x (c - a) = (+theta) x (+r) -> +Y upward normal!
+      indices.push(a, b, c);
+      indices.push(b, d, c);
     }
   }
   topGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   topGeo.setIndex(indices);
   topGeo.computeVertexNormals();
+  // Average normals across the angular wraparound seam (ia = 0 / segA) and center pole (ir = 0)
+  const normAttr = topGeo.attributes.normal;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let ia = 0; ia <= segA; ia++) {
+    cx += normAttr.getX(ia);
+    cy += normAttr.getY(ia);
+    cz += normAttr.getZ(ia);
+  }
+  const cLen = Math.hypot(cx, cy, cz) || 1;
+  for (let ia = 0; ia <= segA; ia++) {
+    normAttr.setXYZ(ia, cx / cLen, cy / cLen, cz / cLen);
+  }
+  for (let ir = 1; ir <= segR; ir++) {
+    const i0 = ir * stride;
+    const i1 = ir * stride + segA;
+    const nx = normAttr.getX(i0) + normAttr.getX(i1);
+    const ny = normAttr.getY(i0) + normAttr.getY(i1);
+    const nz = normAttr.getZ(i0) + normAttr.getZ(i1);
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    normAttr.setXYZ(i0, nx / nLen, ny / nLen, nz / nLen);
+    normAttr.setXYZ(i1, nx / nLen, ny / nLen, nz / nLen);
+  }
+  normAttr.needsUpdate = true;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.floorMap,
@@ -156,18 +190,18 @@ export function buildTerrainAndHardscape(scene, textures) {
     const isRimCrumbs = i >= 1220;
     let dx, dz, dy;
     if (isRimCrumbs) {
-      // Crumbs pressed directly against the upper humus-glass edge
+      // Crumbs nestled cleanly along top inner soil rim (never protruding outside 1.06)
       const ang = rng() * Math.PI * 2;
-      const rad = 1.02 + rng() * 0.04;
+      const rad = 0.97 + rng() * 0.045;
       dx = Math.cos(ang) * rad;
       dz = Math.sin(ang) * rad;
-      dy = 0.78 + rng() * 0.072;
+      dy = terrainHeight(dx, dz) + 0.003;
     } else {
       const ang = rng() * Math.PI * 2;
-      const rad = 0.06 + Math.sqrt(rng()) * 0.98;
+      const rad = 0.06 + Math.sqrt(rng()) * 0.95;
       dx = Math.cos(ang) * rad;
       dz = Math.sin(ang) * rad;
-      dy = terrainHeight(dx, dz) + 0.002 + rng() * 0.005;
+      dy = terrainHeight(dx, dz) + 0.004 + rng() * 0.005;
     }
 
     dummy.position.set(dx, dy, dz);
@@ -364,10 +398,10 @@ export function buildTerrainAndHardscape(scene, textures) {
   litterMesh.receiveShadow = true;
   for (let i = 0; i < maxLitter; i++) {
     const a = rng() * Math.PI * 2;
-    const rad = 0.12 + Math.sqrt(rng()) * 0.86;
+    const rad = 0.12 + Math.sqrt(rng()) * 0.84;
     const lx = Math.cos(a) * rad;
     const lz = Math.sin(a) * rad;
-    const ly = terrainHeight(lx, lz) + 0.008 + rng() * 0.012;
+    const ly = terrainHeight(lx, lz) + 0.015 + rng() * 0.010;
     dummy.position.set(lx, ly, lz);
     dummy.rotation.set((rng() - 0.5) * 0.4, rng() * Math.PI * 2, (rng() - 0.5) * 0.4);
     const sc = 0.65 + rng() * 0.9;
@@ -411,18 +445,12 @@ export function buildTerrainAndHardscape(scene, textures) {
         const posArr = strataGeo.attributes.position;
         const colAttr = strataGeo.attributes.color;
         const cArr = colAttr.array;
-        const wTable = Math.min(1, Math.max(0, simState.waterTableHeightFrac));
         for (let i = 0; i < posArr.count; i++) {
-          // Local y in [-strataHeight/2 .. +strataHeight/2] -> v in [0 .. 1]
+          // strataWall spans y = 0.29..0.85 (charcoal band + 6 Richards humus horizons)
           const v = (posArr.getY(i) / strataHeight) + 0.5;
           let layerWet = bulkWet;
-          if (v < 0.32) {
-            // Submerged LECA zone darkens below water table meniscus
-            const lecaFrac = v / 0.32;
-            layerWet = lecaFrac <= wTable ? 0.95 : 0.35 + bulkWet * 0.35;
-          } else if (layers) {
-            // Interpolate across 6 Richards horizons from bottom (layer 5) to top crust (layer 0)
-            const depthNorm = 1.0 - Math.min(1, Math.max(0, (v - 0.32) / 0.68));
+          if (layers) {
+            const depthNorm = 1.0 - Math.min(1, Math.max(0, (v - 0.16) / 0.84));
             const idxF = depthNorm * 5.0;
             const i0 = Math.min(5, Math.floor(idxF));
             const i1 = Math.min(5, i0 + 1);

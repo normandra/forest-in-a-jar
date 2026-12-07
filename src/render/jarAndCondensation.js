@@ -4,21 +4,30 @@ import * as THREE from 'three';
  * Computes exact outer glass wall radius at height y along the lathed bell-jar curve.
  * Used to position real 3D condensation droplets flush on the inner wall.
  */
+const SHOULDER_PROFILE = new THREE.SplineCurve([
+  new THREE.Vector2(1.12, 2.20),
+  new THREE.Vector2(1.105, 2.34),
+  new THREE.Vector2(1.03, 2.46),
+  new THREE.Vector2(0.86, 2.58),
+  new THREE.Vector2(0.71, 2.67),
+  new THREE.Vector2(0.68, 2.74),
+]).getPoints(24);
+
 function jarRadiusAtY(y) {
   if (y < 0.12) {
     const t = Math.max(0, (y - 0.02) / 0.10);
     return 1.07 + t * 0.05;
   }
-  if (y <= 2.25) return 1.12;
-  if (y <= 2.42) {
-    const t = (y - 2.25) / 0.17;
-    return 1.12 - t * 0.06;
+  if (y <= 2.20) return 1.12;
+  for (let i = 1; i < SHOULDER_PROFILE.length; i++) {
+    const prev = SHOULDER_PROFILE[i - 1];
+    const curr = SHOULDER_PROFILE[i];
+    if (y <= curr.y) {
+      const t = (y - prev.y) / Math.max(1e-5, curr.y - prev.y);
+      return prev.x + t * (curr.x - prev.x);
+    }
   }
-  if (y <= 2.58) {
-    const t = (y - 2.42) / 0.16;
-    return 1.06 - t * 0.22;
-  }
-  return 0.84;
+  return 0.68;
 }
 
 /**
@@ -220,15 +229,21 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
 
   const condensationSim = new CondensationSimulator(isMobile);
 
-  // 1. Non-degenerate Lathed Borosilicate Bell Jar Wall (open bottom closed cleanly with bevel disc, NO zero-radius pole)
+  // 1. Smooth Spline-Subdivided Borosilicate Bell Jar Wall (zero polygonal shoulder crease)
+  const shoulderCurve = new THREE.SplineCurve([
+    new THREE.Vector2(1.12, 2.20),
+    new THREE.Vector2(1.105, 2.34),
+    new THREE.Vector2(1.03, 2.46),
+    new THREE.Vector2(0.86, 2.58),
+    new THREE.Vector2(0.71, 2.67),
+    new THREE.Vector2(0.68, 2.74),
+  ]);
+  const shoulderPts = shoulderCurve.getPoints(16);
   const profile = [
     new THREE.Vector2(1.06, 0.018),
     new THREE.Vector2(1.11, 0.04),
     new THREE.Vector2(1.12, 0.12),
-    new THREE.Vector2(1.12, 2.25),
-    new THREE.Vector2(1.06, 2.42),
-    new THREE.Vector2(0.84, 2.58),
-    new THREE.Vector2(0.68, 2.68),
+    ...shoulderPts,
     new THREE.Vector2(0.68, 2.83),
     new THREE.Vector2(0.73, 2.86),
     new THREE.Vector2(0.71, 2.89),
@@ -310,8 +325,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   rimMesh.renderOrder = 3;
   group.add(rimMesh);
 
-  // 2. Inner Condensation Mist Veil (alpha-only, wiped clear in streaks by sliding droplets)
-  const mistVeilGeo = new THREE.CylinderGeometry(1.105, 1.105, 1.54, 48, 1, true);
+  // 2. Inner Condensation Mist Veil (strictly within straight cylindrical wall y = 0.91..2.23 so it never pokes through shoulder!)
+  const mistVeilGeo = new THREE.CylinderGeometry(1.095, 1.095, 1.32, 48, 1, true);
   const mistVeilMat = new THREE.MeshBasicMaterial({
     map: condensationSim.mistTexture,
     transparent: true,
@@ -319,7 +334,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     side: THREE.FrontSide,
   });
   const mistVeilMesh = new THREE.Mesh(mistVeilGeo, mistVeilMat);
-  mistVeilMesh.position.y = 1.69;
+  mistVeilMesh.position.y = 1.57;
   mistVeilMesh.renderOrder = 4;
   group.add(mistVeilMesh);
 
@@ -403,8 +418,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkGroup.position.copy(corkClosedPos);
   group.add(corkGroup);
 
-  // 5. Realistic Dark-Amber Perched Water Volume + Subtle Specular Capillary Meniscus (replaces neon cyan torus)
-  const waterVolGeo = new THREE.CylinderGeometry(1.061, 1.054, 1.0, 64, 1, true);
+  // 5. Realistic Dark-Amber Perched Water Volume + Subtle Specular Capillary Meniscus (wraps cleanly outside LECA pebbles inside 1.12 glass)
+  const waterVolGeo = new THREE.CylinderGeometry(1.090, 1.084, 1.0, 64, 1, true);
   const waterVolMat = new THREE.MeshPhysicalMaterial({
     color: 0x162d36,
     transparent: true,
@@ -419,7 +434,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   waterVol.renderOrder = 1;
   group.add(waterVol);
 
-  const meniscusGeo = new THREE.TorusGeometry(1.059, 0.0045, 8, 64);
+  const meniscusGeo = new THREE.TorusGeometry(1.088, 0.0045, 8, 64);
   meniscusGeo.rotateX(Math.PI / 2);
   const meniscusMat = new THREE.MeshPhysicalMaterial({
     color: 0x6ea6b8,

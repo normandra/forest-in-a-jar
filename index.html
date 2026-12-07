@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sylva in Vitro — Hyper-Realistic Forest in a Jar Simulation</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="viewport" aria-label="3D Forest in a Jar Simulation Viewport"></div>
+
+    <!-- Top-Left Minimal Observatory Badge -->
+    <header class="brand-bar">
+      <div class="brand-title">
+        <span class="status-dot" id="seal-dot" title="Closed Seal Status"></span>
+        <div>
+          <h1>Sylva in Vitro</h1>
+          <p class="subtitle">Coupled Closed-Terrarium Physics &amp; Ecology</p>
+        </div>
+      </div>
+      <div class="header-pills">
+        <span class="pill" id="clock-pill">Day 0.0 · 10:12</span>
+        <span class="pill" id="seal-pill">SEALED</span>
+        <button class="pill-btn" id="btn-science" title="View Physical & Biological Equations">Science &amp; Model</button>
+        <button class="pill-btn" id="btn-toggle-hud" aria-expanded="true" title="Toggle Observatory Panel">Hide Lab HUD</button>
+      </div>
+    </header>
+
+    <!-- Bottom-Left Camera & Glass Inspection Strip -->
+    <nav class="camera-bar" aria-label="Camera and Glass Controls">
+      <div class="cam-group" id="camera-buttons">
+        <button class="cam-btn active" data-cam="hero">Hero Jar</button>
+        <button class="cam-btn" data-cam="moss">Macro Moss</button>
+        <button class="cam-btn" data-cam="strata">Soil Strata</button>
+        <button class="cam-btn" data-cam="canopy">Canopy SSS</button>
+        <button class="cam-btn" data-cam="fauna">Clean-Up Crew</button>
+      </div>
+      <div class="cam-divider"></div>
+      <div class="cam-group" id="glass-buttons" title="Glass Wall Render Mode">
+        <button class="cam-btn active" data-glass="condensation">Dew Physics</button>
+        <button class="cam-btn" data-glass="crystal">Crystal Clear</button>
+        <button class="cam-btn" data-glass="hidden">Cutaway</button>
+      </div>
+    </nav>
+
+    <!-- Right Collapsible Scientific Observatory Drawer -->
+    <aside class="hud-drawer" id="hud-drawer">
+      <!-- Time-Lapse Bar -->
+      <section class="card">
+        <div class="card-head">
+          <span>Simulation Clock</span>
+          <span class="mono" id="speed-readout">1×</span>
+        </div>
+        <div class="speed-row" id="speed-buttons">
+          <button class="chip" data-speed="0">Pause</button>
+          <button class="chip active" data-speed="1">1×</button>
+          <button class="chip" data-speed="120">120×</button>
+          <button class="chip" data-speed="3600">3.6k×</button>
+          <button class="chip" data-speed="25000">25k×</button>
+          <button class="chip" data-speed="100000">100k×</button>
+        </div>
+        <div class="preset-row">
+          <label for="preset-select">Ecosystem Scenario</label>
+          <select id="preset-select">
+            <option value="balanced">Balanced Woodland</option>
+            <option value="overwatered">Overwatered Mold Bloom</option>
+            <option value="sunny_window">Sunny Window Heatwave</option>
+            <option value="latimer_50yr">50-Year Latimer Equilibrium</option>
+            <option value="drought_recovery">Wilted Drought Recovery</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Live Vital Telemetry -->
+      <section class="card">
+        <div class="card-head">
+          <span>Microclimate &amp; Biogeochemistry</span>
+          <span class="mono muted" id="mass-badge">Mass Δ 0.000g</span>
+        </div>
+        <div class="vitals-grid">
+          <div class="vital"><span class="v-label">Temp Air / Soil</span><span class="v-val mono" id="val-temp">--</span></div>
+          <div class="vital"><span class="v-label">Rel. Humidity</span><span class="v-val mono" id="val-rh">--</span></div>
+          <div class="vital"><span class="v-label">Dew Point / Glass</span><span class="v-val mono" id="val-dew">--</span></div>
+          <div class="vital"><span class="v-label">CO₂ / O₂</span><span class="v-val mono" id="val-gas">--</span></div>
+          <div class="vital"><span class="v-label">Soil θ / ψ</span><span class="v-val mono" id="val-soil">--</span></div>
+          <div class="vital"><span class="v-label">PAR Light</span><span class="v-val mono" id="val-par">--</span></div>
+          <div class="vital"><span class="v-label">Fittonia Turgor</span><span class="v-val mono" id="val-turgor">--</span></div>
+          <div class="vital"><span class="v-label">Mold / Mycelium</span><span class="v-val mono" id="val-mold">--</span></div>
+          <div class="vital"><span class="v-label">Springtails / Isopods</span><span class="v-val mono" id="val-fauna">--</span></div>
+          <div class="vital"><span class="v-label">NO₃⁻ / NH₄⁺</span><span class="v-val mono" id="val-n">--</span></div>
+        </div>
+      </section>
+
+      <!-- Live Telemetry Charts -->
+      <section class="card">
+        <div class="chart-tabs" id="chart-tabs">
+          <button class="tab-btn active" data-tab="atmo">CO₂ / O₂</button>
+          <button class="tab-btn" data-tab="hydro">Hydrology</button>
+          <button class="tab-btn" data-tab="eco">Mold &amp; Crew</button>
+          <button class="tab-btn" data-tab="pools">Biomass</button>
+        </div>
+        <canvas id="telemetry-chart" width="320" height="122"></canvas>
+        <div class="chart-legend mono" id="chart-legend"></div>
+      </section>
+
+      <!-- Laboratory Interventions & Environment -->
+      <section class="card">
+        <div class="card-head">
+          <span>Lab Interventions</span>
+        </div>
+        <div class="action-grid">
+          <button class="act-btn" id="btn-lid">Open Cork Lid</button>
+          <button class="act-btn primary" id="btn-mist">Mist +18 mL</button>
+          <button class="act-btn" id="btn-springtails">+15 Springtails</button>
+          <button class="act-btn" id="btn-isopods">+4 Isopods</button>
+          <button class="act-btn" id="btn-litter">+Leaf Litter</button>
+          <button class="act-btn" id="btn-reset">Reset Jar</button>
+        </div>
+
+        <div class="sliders">
+          <div class="slider-row">
+            <label for="slider-temp">Room Temp <span class="mono" id="lbl-temp">21.5 °C</span></label>
+            <input type="range" id="slider-temp" min="14" max="32" step="0.5" value="21.5" />
+          </div>
+          <div class="slider-row">
+            <label for="slider-light">Sun / Light Scale <span class="mono" id="lbl-light">1.00×</span></label>
+            <input type="range" id="slider-light" min="0.1" max="2.0" step="0.05" value="1.0" />
+          </div>
+          <div class="toggle-row">
+            <label for="chk-growlamp">LED Grow-Lamp Schedule (14h)</label>
+            <input type="checkbox" id="chk-growlamp" />
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Science & Mathematical Model Modal -->
+    <div class="modal-backdrop hidden" id="science-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="modal-title">Coupled Physics, Hydrology &amp; Biology Model</h2>
+          <button class="close-btn" id="btn-close-modal" aria-label="Close modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <p><strong>Sylva in Vitro</strong> couples a strictly mass-conserving closed-terrarium ODE solver with a spatial Agent-Based Model (ABM) and a real-time WebGL2 refractive/condensation renderer:</p>
+          <ul>
+            <li><strong>Soil Hydrology (van Genuchten–Mualem):</strong> Tracks 4 stratified layers (LECA perched water table, activated charcoal toxin buffer, porous humus, and poikilohydric moss) via <code>Θ(ψ) = [1 + (α|ψ|)ⁿ]⁻ᵐ</code> and unsaturated hydraulic conductivity <code>K(Θ)</code>.</li>
+            <li><strong>Thermodynamics &amp; Dew Condensation:</strong> Solves coupled <code>T_air</code>, <code>T_soil</code>, <code>T_leaf</code>, and directional <code>T_glass_sun</code> / <code>T_glass_shade</code>. When wall temperature drops below the Magnus–Tetens dew point, vapor condenses onto glass; a live 2D fluid-droplet simulator coalesces beads (<code>r_new = √(r₁² + r₂²)</code>) and slides gravity trails that wipe clear streaks.</li>
+            <li><strong>Plant Physiology (Farquhar FvCB + Medlyn):</strong> C₃ assimilation <code>A = min(W_c, W_j, W_p) − R_d</code> with Arrhenius thermal kinetics, Medlyn optimal stomatal conductance <code>g_s</code>, water-stress factor <code>β(ψ)</code> driving <em>Fittonia</em> leaf turgor, and backlit Subsurface Scattering (SSS) foliage shading.</li>
+            <li><strong>Biogeochemistry &amp; Clean-Up Crew ABM:</strong> Closed-loop stoichiometric C / O₂ / N cycling (mineralization → nitrification <code>NH₄⁺ → NO₃⁻</code>) paired with autonomous chemotactic <em>Collembola</em> (springtails grazing mold blooms) and <em>Trichorhina tomentosa</em> (dwarf white isopods fragmenting leaf litter into frass).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

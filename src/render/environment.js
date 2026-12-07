@@ -1,0 +1,260 @@
+import * as THREE from 'three';
+
+/**
+ * Creates a custom sunlit-window studio room scene and bakes it via PMREMGenerator
+ * so borosilicate glass reflections and wet moss/leaf specular highlights look photo-realistic.
+ */
+export function buildIndoorEnvironment(renderer, scene, textures) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x161a1d);
+
+  // Soft ceiling sky bounce
+  const ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 18),
+    new THREE.MeshBasicMaterial({ color: 0x3b4856, side: THREE.DoubleSide })
+  );
+  ceiling.position.set(0, 6, 0);
+  ceiling.rotation.x = Math.PI / 2;
+  envScene.add(ceiling);
+
+  // Warm walnut floor bounce
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 18),
+    new THREE.MeshBasicMaterial({ color: 0x261a12, side: THREE.DoubleSide })
+  );
+  floor.position.set(0, -4, 0);
+  floor.rotation.x = Math.PI / 2;
+  envScene.add(floor);
+
+  // Bright tall window panel (creates signature crisp specular reflection streak on curved glass!)
+  const winPane = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 6.2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.3, 3.9), side: THREE.DoubleSide })
+  );
+  winPane.position.set(5.5, 3.0, 4.0);
+  winPane.lookAt(0, 1.2, 0);
+  envScene.add(winPane);
+
+  // Cool sky fill bounce panel on opposite side
+  const fillPane = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.0, 5.0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.35, 1.75), side: THREE.DoubleSide })
+  );
+  fillPane.position.set(-5.8, 2.2, -3.5);
+  fillPane.lookAt(0, 1.0, 0);
+  envScene.add(fillPane);
+
+  // Warm studio rim strip
+  const rimStrip = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 5.5),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.1, 1.7), side: THREE.DoubleSide })
+  );
+  rimStrip.position.set(-2.5, 2.6, 5.8);
+  rimStrip.lookAt(0, 1.2, 0);
+  envScene.add(rimStrip);
+
+  const envRT = pmrem.fromScene(envScene, 0.035);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.85;
+  pmrem.dispose();
+
+  // --- Physical Tabletop Resting Plane ---
+  const tableMat = new THREE.MeshStandardMaterial({
+    map: textures.walnutMap,
+    normalMap: textures.walnutNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.42,
+    metalness: 0.04,
+  });
+  const tableMesh = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 0.3, 64), tableMat);
+  tableMesh.position.y = -0.15;
+  tableMesh.receiveShadow = true;
+  scene.add(tableMesh);
+
+  // Subtle dark cork/felt coaster pad directly beneath jar
+  const coaster = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.18, 1.21, 0.025, 48),
+    new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.92, metalness: 0.0 })
+  );
+  coaster.position.y = -0.012;
+  coaster.receiveShadow = true;
+  scene.add(coaster);
+
+  // --- Lights ---
+  const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.8);
+  sunLight.position.set(4.5, 6.0, 3.8);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 16;
+  sunLight.shadow.camera.left = -2.2;
+  sunLight.shadow.camera.right = 2.2;
+  sunLight.shadow.camera.top = 3.2;
+  sunLight.shadow.camera.bottom = -1.2;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.015;
+  scene.add(sunLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xaecae8, 0x262018, 0.72);
+  scene.add(hemiLight);
+
+  // Soft underside/rim fill so soil strata & leaves stay luminous
+  const rimLight = new THREE.DirectionalLight(0x88b4e6, 0.75);
+  rimLight.position.set(-4.2, 2.8, -3.5);
+  scene.add(rimLight);
+
+  // Grow-lamp spot light (active when growLightMode is toggled on)
+  const growSpot = new THREE.SpotLight(0xffb8ec, 0, 8, Math.PI * 0.24, 0.65, 1.2);
+  growSpot.position.set(0, 4.6, 0.2);
+  growSpot.target.position.set(0, 1.0, 0);
+  scene.add(growSpot);
+  scene.add(growSpot.target);
+
+  // --- Volumetric Sunbeam Cones (outside jar, subtle Fresnel-faded) ---
+  const beamUniforms = {
+    uColor: { value: new THREE.Color(0xfff0c8) },
+    uOpacity: { value: 0.09 },
+  };
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: beamUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec2 vUv;
+      void main() {
+        float edgeFade = pow(abs(dot(vNormalW, vViewDir)), 1.7);
+        float verticalFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+        gl_FragColor = vec4(uColor, uOpacity * edgeFade * verticalFade);
+      }
+    `,
+  });
+  const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.08, 4.2, 24, 1, true), beamMat);
+  beamMesh.position.set(0.55, 1.95, 0.45);
+  beamMesh.rotation.z = 0.42;
+  beamMesh.rotation.x = -0.22;
+  scene.add(beamMesh);
+
+  // --- Floating Micro-Mist Motes Inside Headspace ---
+  const moteCount = 90;
+  const motePos = new Float32Array(moteCount * 3);
+  const moteSeed = new Float32Array(moteCount);
+  for (let i = 0; i < moteCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * 0.92;
+    motePos[i * 3] = Math.cos(a) * r;
+    motePos[i * 3 + 1] = 0.95 + Math.random() * 1.45;
+    motePos[i * 3 + 2] = Math.sin(a) * r;
+    moteSeed[i] = Math.random() * Math.PI * 2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: 0xdff5ff,
+    size: 0.018,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  scene.add(motes);
+
+  const bgDay = new THREE.Color(0x0d1215);
+  const bgNight = new THREE.Color(0x05080c);
+  const sunDayColor = new THREE.Color(0xfff1d6);
+  const sunDuskColor = new THREE.Color(0xffb47a);
+  scene.background = bgDay.clone();
+
+  return {
+    sunLight,
+    hemiLight,
+    rimLight,
+    growSpot,
+    beamMesh,
+    beamUniforms,
+    motes,
+    moteMat,
+    moteSeed,
+    update(simState, dtReal) {
+      const parNorm = Math.min(1.5, simState.parUmolM2S / 260.0);
+      const dayVis = Math.max(0.0, Math.min(1.0, parNorm));
+
+      // Orbit sun realistically with azimuth & elevation
+      const az = simState.sunAzimuthRad + 0.55;
+      const el = Math.max(0.18, simState.sunElevationRad);
+      const dist = 6.5;
+      sunLight.position.set(
+        Math.sin(az) * Math.cos(el) * dist,
+        Math.sin(el) * dist + 1.2,
+        Math.cos(az) * Math.cos(el) * dist
+      );
+
+      // Diurnal color & intensity transitions (never pitch black so nocturnal condensation/firefly glow stays visible!)
+      if (simState.growLightMode) {
+        sunLight.intensity = 0.35 + dayVis * 0.4;
+        growSpot.intensity = dayVis * 5.2;
+        beamUniforms.uColor.value.setHex(0xffc9f4);
+        beamUniforms.uOpacity.value = dayVis * 0.075;
+      } else {
+        growSpot.intensity = 0;
+        sunLight.intensity = 0.28 + dayVis * 2.65;
+        const lowSunMix = Math.max(0, 1 - Math.abs(el - 0.18) * 1.4);
+        sunLight.color.copy(sunDayColor).lerp(sunDuskColor, lowSunMix * 0.55);
+        beamUniforms.uColor.value.copy(sunLight.color);
+        beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.09;
+      }
+
+      beamMesh.position.set(
+        sunLight.position.x * 0.11,
+        1.9,
+        sunLight.position.z * 0.11
+      );
+      beamMesh.lookAt(0, 0.9, 0);
+      beamMesh.rotateX(Math.PI / 2);
+
+      hemiLight.intensity = 0.38 + dayVis * 0.45;
+      rimLight.intensity = 0.42 + (1 - dayVis) * 0.32;
+      scene.environmentIntensity = 0.45 + dayVis * 0.48;
+      scene.background.copy(bgNight).lerp(bgDay, 0.25 + 0.75 * dayVis);
+
+      // Convective mist motes gently drift upward in center & down along cool wall
+      const posAttr = moteGeo.getAttribute('position');
+      const arr = posAttr.array;
+      const t = performance.now() * 0.001;
+      for (let i = 0; i < moteCount; i++) {
+        const s = moteSeed[i];
+        const idx = i * 3;
+        const r = Math.hypot(arr[idx], arr[idx + 2]);
+        const vConv = (0.55 - r) * 0.055; // warm air rises center, cool air sinks edge
+        arr[idx + 1] += vConv * dtReal + Math.sin(t + s) * 0.0004;
+        arr[idx] += Math.cos(t * 0.6 + s) * 0.0005;
+        arr[idx + 2] += Math.sin(t * 0.55 + s) * 0.0005;
+        if (arr[idx + 1] > 2.42) arr[idx + 1] = 0.95;
+        if (arr[idx + 1] < 0.92) arr[idx + 1] = 2.38;
+      }
+      posAttr.needsUpdate = true;
+      moteMat.opacity = 0.06 + (simState.relativeHumidityPct / 100) * 0.22;
+    },
+  };
+}

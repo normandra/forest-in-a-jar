@@ -27,6 +27,7 @@ export class EcologySystem {
     this.patchLitter = new Float32Array(GRID_N * GRID_N);
     this.patchShade = new Float32Array(GRID_N * GRID_N);
 
+    const validList = [];
     for (let j = 0; j < GRID_N; j++) {
       for (let i = 0; i < GRID_N; i++) {
         const nx = (i + 0.5) / GRID_N * 2 - 1;
@@ -35,11 +36,13 @@ export class EcologySystem {
         const idx = j * GRID_N + i;
         if (r <= 0.96) {
           this.patchValid[idx] = 1;
+          validList.push(idx);
           // Rocks/driftwood cast shade in pockets
           this.patchShade[idx] = 0.25 + 0.7 * Math.max(0, Math.sin(nx * 3.1 + nz * 2.2));
         }
       }
     }
+    this.validIndices = new Uint16Array(validList);
 
     this.springtails = [];
     this.isopods = [];
@@ -106,36 +109,55 @@ export class EcologySystem {
    * while preserving organic spatial heterogeneity (blooms on damp shaded pockets).
    */
   syncPatchesFromPools(moldC, litterC, blend = 0.25) {
-    let validCount = 0;
+    const indices = this.validIndices;
+    const validCount = indices.length;
     let sumMold = 0;
     let sumLitter = 0;
 
-    for (let idx = 0; idx < this.patchValid.length; idx++) {
-      if (!this.patchValid[idx]) continue;
-      validCount++;
+    for (let k = 0; k < validCount; k++) {
+      const idx = indices[k];
       sumMold += this.patchMold[idx];
       sumLitter += this.patchLitter[idx];
     }
 
-    const avgMoldTarget = moldC / Math.max(1, validCount);
-    const avgLitterTarget = litterC / Math.max(1, validCount);
+    const avgMoldTarget = moldC / validCount;
+    const avgLitterTarget = litterC / validCount;
 
-    for (let idx = 0; idx < this.patchValid.length; idx++) {
-      if (!this.patchValid[idx]) continue;
-      if (sumMold <= 1e-9) {
-        this.patchMold[idx] = avgMoldTarget * (0.4 + 1.2 * this.patchShade[idx]);
-      } else {
-        const curRatio = this.patchMold[idx] / (sumMold / validCount);
-        const target = avgMoldTarget * (0.3 + 0.7 * curRatio);
-        this.patchMold[idx] += (target - this.patchMold[idx]) * blend;
+    if (sumMold <= 1e-9 || sumLitter <= 1e-9) {
+      for (let k = 0; k < validCount; k++) {
+        const idx = indices[k];
+        if (sumMold <= 1e-9) {
+          this.patchMold[idx] = avgMoldTarget * (0.4 + 1.2 * this.patchShade[idx]);
+        } else {
+          const target = 0.3 * avgMoldTarget + (0.7 * moldC / sumMold) * this.patchMold[idx];
+          this.patchMold[idx] += (target - this.patchMold[idx]) * blend;
+        }
+        if (sumLitter <= 1e-9) {
+          this.patchLitter[idx] = avgLitterTarget * (0.5 + this.rng());
+        } else {
+          const target = 0.35 * avgLitterTarget + (0.65 * litterC / sumLitter) * this.patchLitter[idx];
+          this.patchLitter[idx] += (target - this.patchLitter[idx]) * blend;
+        }
       }
+      return;
+    }
 
-      if (sumLitter <= 1e-9) {
-        this.patchLitter[idx] = avgLitterTarget * (0.5 + this.rng());
-      } else {
-        const curRatio = this.patchLitter[idx] / (sumLitter / validCount);
-        const target = avgLitterTarget * (0.35 + 0.65 * curRatio);
-        this.patchLitter[idx] += (target - this.patchLitter[idx]) * blend;
+    const moldBase = 0.3 * avgMoldTarget;
+    const moldScale = (0.7 * moldC) / sumMold;
+    const litBase = 0.35 * avgLitterTarget;
+    const litScale = (0.65 * litterC) / sumLitter;
+
+    if (blend === 1.0) {
+      for (let k = 0; k < validCount; k++) {
+        const idx = indices[k];
+        this.patchMold[idx] = moldBase + moldScale * this.patchMold[idx];
+        this.patchLitter[idx] = litBase + litScale * this.patchLitter[idx];
+      }
+    } else {
+      for (let k = 0; k < validCount; k++) {
+        const idx = indices[k];
+        this.patchMold[idx] += (moldBase + moldScale * this.patchMold[idx] - this.patchMold[idx]) * blend;
+        this.patchLitter[idx] += (litBase + litScale * this.patchLitter[idx] - this.patchLitter[idx]) * blend;
       }
     }
   }

@@ -156,15 +156,20 @@ export function buildFlora(scene, textures, hardscape) {
   scene.add(group);
   const rng = createRng(2027);
 
-  // --- 1. Velvet Cushion Moss Domes + ~3,400 Instanced Gametophyte Tufts + Sporophytes ---
+  // --- 1. Velvet Cushion Moss Domes + ~3,600 Instanced Velvety Gametophyte Sprigs + Sporophytes ---
   const mossCushionMat = createSubsurfaceFoliageMaterial(
-    { color: 0x26591d, roughness: 0.92 }
+    {
+      color: 0x163d14,
+      normalMap: textures.floorNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.92,
+    }
   );
   const cushionCenters = [
-    { x: -0.34, z: -0.22, rx: 0.44, ry: 0.11, rz: 0.36 },
-    { x: -0.18, z: 0.34, rx: 0.34, ry: 0.085, rz: 0.28 },
-    { x: 0.36, z: 0.16, rx: 0.32, ry: 0.09, rz: 0.30 },
-    { x: 0.06, z: -0.44, rx: 0.30, ry: 0.08, rz: 0.25 },
+    { x: -0.34, z: -0.22, rx: 0.46, ry: 0.115, rz: 0.38 },
+    { x: -0.18, z: 0.34, rx: 0.36, ry: 0.088, rz: 0.30 },
+    { x: 0.36, z: 0.16, rx: 0.34, ry: 0.092, rz: 0.31 },
+    { x: 0.06, z: -0.44, rx: 0.32, ry: 0.082, rz: 0.27 },
   ];
 
   for (const c of cushionCenters) {
@@ -190,38 +195,35 @@ export function buildFlora(scene, textures, hardscape) {
     return y;
   }
 
-  // Curved tapered moss tuft blade
-  const tuftGeo = new THREE.ConeGeometry(0.0085, 0.055, 4, 2);
-  tuftGeo.translate(0, 0.027, 0);
+  // Shorter, fuller velvety moss sprig (replaces pale tall spikes with rich velvety forest moss carpet)
+  const tuftGeo = new THREE.ConeGeometry(0.0115, 0.036, 4, 2);
+  tuftGeo.translate(0, 0.018, 0);
   const tPos = tuftGeo.attributes.position;
   for (let i = 0; i < tPos.count; i++) {
     const py = tPos.getY(i);
-    tPos.setX(i, tPos.getX(i) + py * py * 2.2);
+    tPos.setX(i, tPos.getX(i) + py * py * 3.0);
   }
   tuftGeo.computeVertexNormals();
 
-  const mossTuftCount = 3400;
+  const mossTuftCount = 3600;
   const mossTuftMat = createSubsurfaceFoliageMaterial(
-    { color: 0xffffff, roughness: 0.72 }
+    { color: 0xffffff, roughness: 0.80 }
   );
   const mossTufts = new THREE.InstancedMesh(tuftGeo, mossTuftMat, mossTuftCount);
-  mossTufts.castShadow = true;
+  mossTufts.castShadow = false;
   mossTufts.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
-  const mossData = [];
 
   for (let i = 0; i < mossTuftCount; i++) {
     let mx, mz, my;
-    if (i < 2950) {
-      // Blanket the cushion domes & floor
+    if (i < 3100) {
       const c = cushionCenters[i % cushionCenters.length];
       const ang = rng() * Math.PI * 2;
-      const rad = Math.sqrt(rng()) * 1.08;
+      const rad = Math.sqrt(rng()) * 1.12;
       mx = c.x + Math.cos(ang) * c.rx * rad;
       mz = c.z + Math.sin(ang) * c.rz * rad;
-      // Keep inside jar radius
       if (Math.hypot(mx, mz) > 0.96) {
         const s = 0.95 / Math.hypot(mx, mz);
         mx *= s;
@@ -229,34 +231,35 @@ export function buildFlora(scene, textures, hardscape) {
       }
       my = mossSurfaceY(mx, mz);
     } else {
-      // Epiphytic moss hugging the upper flank of the driftwood branch!
-      const t = 0.1 + rng() * 0.72;
-      const pt = hardscape.mainCurve.getPointAt(t);
+      // Epiphytic moss hugging the gnarled bogwood trunk & fork
+      const useFork = i > 3420;
+      const curveRef = useFork ? hardscape.twigCurve : hardscape.mainCurve;
+      const t = 0.08 + rng() * 0.74;
+      const pt = curveRef.getPointAt(t);
       const ang = rng() * Math.PI - Math.PI * 0.5;
-      mx = pt.x + Math.sin(ang) * 0.045;
-      mz = pt.z + Math.cos(ang) * 0.045;
-      my = pt.y + 0.032;
+      mx = pt.x + Math.sin(ang) * 0.042;
+      mz = pt.z + Math.cos(ang) * 0.042;
+      my = pt.y + 0.026;
     }
 
-    const baseScale = 0.6 + rng() * 0.9;
-    const rx = (rng() - 0.5) * 0.45;
+    const baseScale = 0.65 + rng() * 0.85;
+    const rx = (rng() - 0.5) * 0.55;
     const ry = rng() * Math.PI * 2;
-    const rz = (rng() - 0.5) * 0.45;
-    dummy.position.set(mx, my - 0.005, mz);
+    const rz = (rng() - 0.5) * 0.55;
+    dummy.position.set(mx, my - 0.004, mz);
     dummy.rotation.set(rx, ry, rz);
     dummy.scale.set(baseScale, baseScale, baseScale);
     dummy.updateMatrix();
     mossTufts.setMatrixAt(i, dummy.matrix);
-    mossData.push({ mx, my, mz, baseScale, rx, ry, rz });
 
-    // Rich emerald to chartreuse tips
-    cTmp.setHSL(0.24 + (rng() - 0.5) * 0.05, 0.58 + rng() * 0.2, 0.22 + rng() * 0.14);
+    // Deep forest emerald & lush jade moss palette (much richer than pale chartreuse)
+    cTmp.setHSL(0.28 + (rng() - 0.5) * 0.06, 0.58 + rng() * 0.2, 0.13 + rng() * 0.13);
     mossTufts.setColorAt(i, cTmp);
   }
   mossTufts.instanceColor.needsUpdate = true;
   group.add(mossTufts);
 
-  // Delicate Moss Sporophyte Capsules (golden-copper nodding filaments)
+  // Delicate Moss Sporophyte Capsules (42 stalks + 42 capsules consolidated into 2 InstancedMeshes!)
   const sporoCount = 42;
   const sporoGroup = new THREE.Group();
   const stalkGeo = new THREE.CylinderGeometry(0.0022, 0.003, 0.12, 5);
@@ -264,6 +267,9 @@ export function buildFlora(scene, textures, hardscape) {
   const capGeo = new THREE.CapsuleGeometry(0.0065, 0.014, 4, 6);
   const stalkMat = new THREE.MeshStandardMaterial({ color: 0x8b6e35, roughness: 0.55 });
   const capMat = new THREE.MeshStandardMaterial({ color: 0xc29842, roughness: 0.45 });
+  const stalkInst = new THREE.InstancedMesh(stalkGeo, stalkMat, sporoCount);
+  const capInst = new THREE.InstancedMesh(capGeo, capMat, sporoCount);
+  const capDummy = new THREE.Object3D();
   for (let i = 0; i < sporoCount; i++) {
     const c = cushionCenters[i % 3];
     const ang = rng() * Math.PI * 2;
@@ -271,30 +277,36 @@ export function buildFlora(scene, textures, hardscape) {
     const sx = c.x + Math.cos(ang) * c.rx * rad;
     const sz = c.z + Math.sin(ang) * c.rz * rad;
     const sy = mossSurfaceY(sx, sz);
-    const pivot = new THREE.Group();
-    pivot.position.set(sx, sy, sz);
-    pivot.rotation.z = (rng() - 0.5) * 0.25;
-    const stalk = new THREE.Mesh(stalkGeo, stalkMat);
-    const cap = new THREE.Mesh(capGeo, capMat);
-    cap.position.set(0.006, 0.122, 0);
-    cap.rotation.z = 0.75;
-    pivot.add(stalk, cap);
-    sporoGroup.add(pivot);
+    const tiltZ = (rng() - 0.5) * 0.25;
+    dummy.position.set(sx, sy, sz);
+    dummy.rotation.set(0, 0, tiltZ);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    stalkInst.setMatrixAt(i, dummy.matrix);
+
+    capDummy.position.set(sx - Math.sin(tiltZ) * 0.122, sy + Math.cos(tiltZ) * 0.122, sz);
+    capDummy.rotation.set(0, 0, tiltZ + 0.75);
+    capDummy.scale.setScalar(1);
+    capDummy.updateMatrix();
+    capInst.setMatrixAt(i, capDummy.matrix);
   }
+  sporoGroup.add(stalkInst, capInst);
   group.add(sporoGroup);
 
-  // --- 2. Arched Woodland Ferns + Coiled Fiddlehead Croziers ---
+  // --- 2. Arched Woodland Ferns (3 staggered crowns, 22 fronds) + Coiled Fiddlehead Croziers ---
   const fernGroup = new THREE.Group();
   group.add(fernGroup);
   const fernMat = createSubsurfaceFoliageMaterial(
-    { color: 0x2f7426, roughness: 0.48 }
+    { color: 0x22641e, roughness: 0.46 }
   );
-  const frondGeoLong = createFernFrondGeometry(0.76, 0.25, 0.38);
-  const frondGeoMid = createFernFrondGeometry(0.56, 0.20, 0.29);
+  const frondGeoLong = createFernFrondGeometry(0.84, 0.27, 0.42);
+  const frondGeoMid = createFernFrondGeometry(0.62, 0.22, 0.32);
+  const frondGeoSmall = createFernFrondGeometry(0.45, 0.16, 0.22);
 
   const fernCrowns = [
-    { x: -0.34, z: -0.28, fronds: 8, baseYaw: 0.3 },
-    { x: 0.34, z: -0.10, fronds: 6, baseYaw: 1.9 },
+    { x: -0.34, z: -0.28, fronds: 9, baseYaw: 0.3 },
+    { x: 0.34, z: -0.10, fronds: 7, baseYaw: 1.9 },
+    { x: -0.04, z: -0.46, fronds: 6, baseYaw: 0.9 },
   ];
   const fernPivots = [];
 
@@ -310,7 +322,8 @@ export function buildFlora(scene, textures, hardscape) {
       fPivot.rotation.y = yaw;
       fPivot.rotation.x = baseTilt;
 
-      const mesh = new THREE.Mesh(i % 2 === 0 ? frondGeoLong : frondGeoMid, fernMat);
+      const fGeo = i % 3 === 0 ? frondGeoLong : i % 3 === 1 ? frondGeoMid : frondGeoSmall;
+      const mesh = new THREE.Mesh(fGeo, fernMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       fPivot.add(mesh);
@@ -355,9 +368,9 @@ export function buildFlora(scene, textures, hardscape) {
   const fitLeafGeo = createFittoniaLeafGeometry();
 
   const fitRosettes = [
-    { x: -0.02, z: 0.06, scale: 1.05, leaves: 9 },
-    { x: -0.22, z: 0.22, scale: 0.82, leaves: 7 },
-    { x: 0.18, z: 0.24, scale: 0.78, leaves: 6 },
+    { x: -0.02, z: 0.06, scale: 1.12, leaves: 11 },
+    { x: -0.22, z: 0.22, scale: 0.88, leaves: 8 },
+    { x: 0.18, z: 0.24, scale: 0.82, leaves: 7 },
   ];
   const fitLeaves = [];
 
@@ -412,38 +425,75 @@ export function buildFlora(scene, textures, hardscape) {
   const vinePaths = [
     new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.42, mossSurfaceY(-0.42, -0.25), -0.25),
-      new THREE.Vector3(-0.22, 1.12, -0.10),
-      new THREE.Vector3(0.06, 1.32, 0.04),
-      new THREE.Vector3(0.32, 1.50, 0.14),
+      new THREE.Vector3(-0.22, 1.14, -0.10),
+      new THREE.Vector3(0.06, 1.35, 0.04),
+      new THREE.Vector3(0.32, 1.54, 0.14),
     ]),
     new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.45, mossSurfaceY(0.45, -0.15), -0.15),
-      new THREE.Vector3(0.46, 1.06, -0.22),
-      new THREE.Vector3(0.36, 1.09, -0.34),
+      new THREE.Vector3(0.48, 1.08, -0.22),
+      new THREE.Vector3(0.36, 1.11, -0.34),
+    ]),
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.46, mossSurfaceY(-0.46, 0.14), 0.14),
+      new THREE.Vector3(-0.52, 1.01, 0.23),
+      new THREE.Vector3(-0.42, 0.99, 0.34),
+      new THREE.Vector3(-0.30, mossSurfaceY(-0.30, 0.38) + 0.02, 0.38),
     ]),
   ];
 
+  // Broadleaf Peperomia / Pilea groundcover (18 leaves -> 1 InstancedMesh)
+  const pepMat = createSubsurfaceFoliageMaterial({ color: 0x2a7644, roughness: 0.32 });
+  const pepGeo = new THREE.SphereGeometry(0.036, 10, 6);
+  pepGeo.scale(1.0, 0.22, 1.15);
+  const pepClusters = [
+    { x: 0.27, z: -0.02 },
+    { x: -0.40, z: 0.36 },
+    { x: 0.06, z: 0.38 },
+  ];
+  const pepMesh = new THREE.InstancedMesh(pepGeo, pepMat, pepClusters.length * 6);
+  pepMesh.castShadow = true;
+  let pepIdx = 0;
+  for (const pc of pepClusters) {
+    const py = mossSurfaceY(pc.x, pc.z);
+    for (let k = 0; k < 6; k++) {
+      const ang = k * 1.05 + rng() * 0.4;
+      const rad = 0.02 + rng() * 0.05;
+      dummy.position.set(pc.x + Math.cos(ang) * rad, py + 0.02 + rng() * 0.035, pc.z + Math.sin(ang) * rad);
+      dummy.rotation.set((rng() - 0.5) * 0.4, ang, (rng() - 0.5) * 0.4);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      pepMesh.setMatrixAt(pepIdx++, dummy.matrix);
+    }
+  }
+  vineGroup.add(pepMesh);
+
+  // Trailing micro-vine stems + 66 leaves consolidated into 1 InstancedMesh!
+  const leafPairs = 11;
+  const vineLeafInst = new THREE.InstancedMesh(vineLeafGeo, vineLeafMat, vinePaths.length * leafPairs * 2);
+  vineLeafInst.castShadow = true;
+  let vlIdx = 0;
   for (const vp of vinePaths) {
     const vTube = new THREE.Mesh(
       new THREE.TubeGeometry(vp, 20, 0.0065, 5, false),
       stemMat
     );
     vineGroup.add(vTube);
-    const leafPairs = 11;
     for (let i = 1; i <= leafPairs; i++) {
       const t = i / (leafPairs + 1);
       const pt = vp.getPointAt(t);
       for (const side of [-1, 1]) {
-        const lf = new THREE.Mesh(vineLeafGeo, vineLeafMat);
-        lf.position.set(pt.x + side * 0.022, pt.y + 0.008, pt.z + (rng() - 0.5) * 0.02);
-        lf.rotation.set((rng() - 0.5) * 0.4, rng() * Math.PI * 2, side * 0.35);
-        lf.castShadow = true;
-        vineGroup.add(lf);
+        dummy.position.set(pt.x + side * 0.022, pt.y + 0.008, pt.z + (rng() - 0.5) * 0.02);
+        dummy.rotation.set((rng() - 0.5) * 0.4, rng() * Math.PI * 2, side * 0.35);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        vineLeafInst.setMatrixAt(vlIdx++, dummy.matrix);
       }
     }
   }
+  vineGroup.add(vineLeafInst);
 
-  // --- 5. Saprotrophic Mycena Bonnet Mushrooms ---
+  // --- 5. Saprotrophic Mycena Bonnet Mushrooms (5 stems + 5 caps -> 2 InstancedMeshes) ---
   const mushroomGroup = new THREE.Group();
   group.add(mushroomGroup);
   const mushCapGeo = new THREE.SphereGeometry(0.024, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58);
@@ -463,18 +513,26 @@ export function buildFlora(scene, textures, hardscape) {
     { x: -0.18, z: -0.02, s: 0.85 },
     { x: 0.25, z: 0.14, s: 0.65 },
   ];
-  for (const ms of mushSpots) {
-    const mPivot = new THREE.Group();
-    mPivot.position.set(ms.x, mossSurfaceY(ms.x, ms.z) - 0.005, ms.z);
-    mPivot.rotation.z = (rng() - 0.5) * 0.3;
-    mPivot.scale.setScalar(ms.s);
-    const st = new THREE.Mesh(mushStemGeo, mushMat);
-    const cp = new THREE.Mesh(mushCapGeo, mushMat);
-    cp.position.y = 0.082;
-    cp.castShadow = true;
-    mPivot.add(st, cp);
-    mushroomGroup.add(mPivot);
+  const mushStemInst = new THREE.InstancedMesh(mushStemGeo, mushMat, mushSpots.length);
+  const mushCapInst = new THREE.InstancedMesh(mushCapGeo, mushMat, mushSpots.length);
+  mushCapInst.castShadow = true;
+  for (let i = 0; i < mushSpots.length; i++) {
+    const ms = mushSpots[i];
+    const my = mossSurfaceY(ms.x, ms.z) - 0.005;
+    const rotZ = (rng() - 0.5) * 0.3;
+    dummy.position.set(ms.x, my, ms.z);
+    dummy.rotation.set(0, 0, rotZ);
+    dummy.scale.setScalar(ms.s);
+    dummy.updateMatrix();
+    mushStemInst.setMatrixAt(i, dummy.matrix);
+
+    capDummy.position.set(ms.x - Math.sin(rotZ) * 0.082 * ms.s, my + Math.cos(rotZ) * 0.082 * ms.s, ms.z);
+    capDummy.rotation.set(0, 0, rotZ);
+    capDummy.scale.setScalar(ms.s);
+    capDummy.updateMatrix();
+    mushCapInst.setMatrixAt(i, capDummy.matrix);
   }
+  mushroomGroup.add(mushStemInst, mushCapInst);
 
   // --- 6. Dynamic Gossamer Surface Mold Patches (reacting visibly to moldC!) ---
   const moldCount = 65;
@@ -496,14 +554,14 @@ export function buildFlora(scene, textures, hardscape) {
   }
   group.add(moldMesh);
 
-  const foliageMats = [mossCushionMat, mossTuftMat, fernMat, fittoniaMat, vineLeafMat];
+  const foliageMats = [mossCushionMat, mossTuftMat, fernMat, fittoniaMat, vineLeafMat, pepMat];
   const healthyEmit = new THREE.Color(0x215216);
   const chloroticEmit = new THREE.Color(0x3a3b12);
 
   return {
     group,
     mossSurfaceY,
-    update(simState, sunDirWorld, timeSec) {
+    update(simState, sunDirWorld, timeSec, ecology = null) {
       const parFactor = Math.min(1, simState.parUmolM2S / 220);
       const emitStrength = 0.05 + parFactor * 0.24;
       const healthMix = Math.max(0, Math.min(1, (0.85 - simState.chlorophyllHealth) * 1.8));
@@ -550,15 +608,22 @@ export function buildFlora(scene, textures, hardscape) {
       mushroomGroup.visible = mushFactor > 0.12;
       mushroomGroup.scale.setScalar(mushFactor);
 
-      // Surface mold patches scale cleanly with moldC
+      // Spatial surface mold patches sample ecology.patchMold directly so springtail grazing is visibly localized!
       const moldVisFrac = Math.min(1.0, Math.max(0, (simState.moldC - 0.015) / 0.42));
       const activeMold = Math.round(moldVisFrac * moldCount);
       moldMesh.count = activeMold;
       moldMesh.visible = activeMold > 0;
       if (activeMold > 0) {
-        const puff = 0.5 + moldVisFrac * 0.85;
+        const puffBase = 0.45 + moldVisFrac * 0.85;
         for (let i = 0; i < activeMold; i++) {
           const ms = moldSpots[i];
+          let localBoost = 1.0;
+          if (ecology) {
+            const pIdx = ecology.coordToPatch(ms.x * 0.1, ms.z * 0.1);
+            const avgPatch = Math.max(1e-6, simState.moldC / 280);
+            localBoost = Math.max(0.2, Math.min(1.6, ecology.patchMold[pIdx] / avgPatch));
+          }
+          const puff = puffBase * localBoost;
           dummy.position.set(ms.x, ms.y, ms.z);
           dummy.rotation.set(0, i * 1.1, 0);
           dummy.scale.set(ms.rx * puff, ms.ry * puff, ms.rz * puff);

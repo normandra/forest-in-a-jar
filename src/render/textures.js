@@ -15,30 +15,34 @@ function hash2D(x, y, seed = 17) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-function valueNoise2D(x, y, seed = 17) {
-  const xi = Math.floor(x);
+function valueNoise2D(x, y, seed = 17, periodX = 0) {
+  const xi0 = Math.floor(x);
   const yi = Math.floor(y);
-  const xf = x - xi;
+  const xf = x - xi0;
   const yf = y - yi;
   const u = xf * xf * (3 - 2 * xf);
   const v = yf * yf * (3 - 2 * yf);
+  const wrapX = (ix) => (periodX > 0 ? ((ix % periodX) + periodX) % periodX : ix);
+  const xi = wrapX(xi0);
+  const xi1 = wrapX(xi0 + 1);
   const a = hash2D(xi, yi, seed);
-  const b = hash2D(xi + 1, yi, seed);
+  const b = hash2D(xi1, yi, seed);
   const c = hash2D(xi, yi + 1, seed);
-  const d = hash2D(xi + 1, yi + 1, seed);
+  const d = hash2D(xi1, yi + 1, seed);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-function fbm2D(x, y, octaves = 4, seed = 17) {
+function fbm2D(x, y, octaves = 4, seed = 17, periodX = 0) {
   let sum = 0;
   let amp = 0.5;
   let freq = 1;
   let norm = 0;
   for (let o = 0; o < octaves; o++) {
-    sum += amp * valueNoise2D(x * freq, y * freq, seed + o * 31);
+    const px = periodX > 0 ? periodX * freq : 0;
+    sum += amp * valueNoise2D(x * freq, y * freq, seed + o * 31, px);
     norm += amp;
     amp *= 0.5;
-    freq *= 2.02;
+    freq *= 2;
   }
   return sum / norm;
 }
@@ -143,52 +147,80 @@ export function createProceduralTextures() {
   });
   const corkNormal = heightToNormalTexture(corkH, 256, 256, 3.2);
 
-  // 3. Stratified Soil Cross-Section (for outer cylindrical substrate wall behind glass)
-  // Top (v=1) = rich dark humus with rootlets; mid-low = black charcoal band; bottom (v=0) = LECA pebbles
-  const strataH = new Float32Array(512 * 256);
-  const strataMap = makeCanvasTexture(512, 256, (ctx, w, h) => {
+  // 3. High-Res Isotropic Seamless Stratified Soil Cross-Section (768x384)
+  // Top (v=1) = rich crumbly dark humus with branching white rootlets; mid-low = black charcoal; bottom = rounded LECA pebbles
+  const sW = 768;
+  const sH = 384;
+  const strataH = new Float32Array(sW * sH);
+  const strataMap = makeCanvasTexture(sW, sH, (ctx, w, h) => {
     const img = ctx.createImageData(w, h);
+    // Circumference ~ 6.7 units, height ~ 0.785 units -> aspect ~ 8.5 : 1
+    // Integer horizontal periods keep 100% seamless wraparound AND isotropic round crumbs/pebbles!
     for (let y = 0; y < h; y++) {
       const v = 1 - y / (h - 1); // 0 bottom .. 1 top
       for (let x = 0; x < w; x++) {
         const u = x / w;
-        // Cylindrical periodic coordinates so strata texture wraps 360 deg with zero seam
-        const ang = u * Math.PI * 2;
-        const cx = Math.cos(ang);
-        const cz = Math.sin(ang);
-        const wobble = (fbm2D(cx * 2.2 + 5, cz * 2.2 + v * 4, 3, 411) - 0.5) * 0.045;
+        const wobble = (fbm2D(u * 10, v * 1.2, 3, 411, 10) - 0.5) * 0.042;
         const vw = v + wobble;
-        const gran = fbm2D(cx * 9.0 + 11, cz * 9.0 + v * 28, 4, 422);
-        const micro = fbm2D(cx * 21.0 + 23, cz * 21.0 + v * 80, 2, 433);
+        const gran = fbm2D(u * 64, v * 8.0, 4, 422, 64);
+        const crumb = fbm2D(u * 144, v * 18.0, 3, 433, 144);
+        const micro = fbm2D(u * 256, v * 32.0, 2, 439, 256);
         let r, g, b, ht;
 
-        if (vw < 0.33) {
-          // Bottom LECA drainage clay pebbles visible behind glass
-          const pebble = fbm2D(cx * 6.0 + 7, cz * 6.0 + v * 16, 3, 444);
-          ht = 0.25 + pebble * 0.75;
-          r = 76 + pebble * 52;
-          g = 46 + pebble * 30;
-          b = 34 + pebble * 22;
-        } else if (vw < 0.43) {
-          // Activated horticultural charcoal layer
-          ht = 0.3 + micro * 0.65;
-          const glint = micro > 0.72 ? 32 : 0;
-          r = 14 + gran * 18 + glint;
-          g = 15 + gran * 18 + glint;
-          b = 17 + gran * 20 + glint;
+        if (vw < 0.32) {
+          // Bottom LECA drainage clay pebbles: smooth rounded cellular pebbles + dark wet interstitial pores
+          const pCell = fbm2D(u * 48, v * 6.0, 3, 444, 48);
+          const pRound = Math.sin(u * Math.PI * 2 * 36 + pCell * 4.5) * Math.sin(v * 26 + pCell * 4.5);
+          const mixRaw = Math.max(0, Math.min(1, (pCell - 0.36) * 3.8 + pRound * 0.45));
+          const pebMix = mixRaw * mixRaw * (3 - 2 * mixRaw);
+          ht = 0.14 + pebMix * 0.82;
+          const rVoid = 20 + crumb * 12;
+          const gVoid = 14 + crumb * 9;
+          const bVoid = 12 + crumb * 8;
+          const rPeb = 82 + pCell * 54 + crumb * 18;
+          const gPeb = 45 + pCell * 28 + crumb * 10;
+          const bPeb = 31 + pCell * 20;
+          r = rVoid + (rPeb - rVoid) * pebMix;
+          g = gVoid + (gPeb - gVoid) * pebMix;
+          b = bVoid + (bPeb - bVoid) * pebMix;
+        } else if (vw < 0.41) {
+          // Activated horticultural charcoal layer (crushed angular carbon chunks)
+          ht = 0.22 + crumb * 0.75;
+          const glint = micro > 0.78 ? 36 : 0;
+          r = 12 + gran * 16 + glint;
+          g = 13 + gran * 16 + glint;
+          b = 15 + gran * 18 + glint;
         } else {
-          // Rich dark humus / peat / bark / perlite flecks + fine rootlets
-          ht = 0.25 + gran * 0.5 + micro * 0.25;
-          const isPerlite = micro > 0.87 && gran > 0.58;
-          const rootlet = Math.abs(fbm2D(cx * 4.5 + 3, cz * 4.5 + v * 14, 3, 499) - 0.5) < 0.014 && vw > 0.55;
+          // Crumbly organic humus / peat / bark chips / perlite + fine hair-thin branching roots
+          ht = 0.18 + gran * 0.44 + crumb * 0.38;
+          const isPerlite = micro > 0.90 && gran > 0.58;
+          const isBark = crumb > 0.73 && gran < 0.46;
+          const rootWave = fbm2D(u * 22, v * 2.8, 3, 499, 22);
+          const rootBranch = fbm2D(u * 44, v * 6.0, 2, 503, 44);
+          const rwDist = Math.abs(rootWave - 0.5);
+          const rbDist = Math.abs(rootBranch - 0.48);
+          const rootBlend =
+            vw > 0.48
+              ? Math.max(
+                  rwDist < 0.0032 ? 1 - rwDist / 0.0032 : 0,
+                  vw > 0.64 && rbDist < 0.0024 ? (1 - rbDist / 0.0024) * 0.75 : 0
+                )
+              : 0;
+
           if (isPerlite) {
-            r = 162; g = 156; b = 142;
-          } else if (rootlet) {
-            r = 96; g = 78; b = 52;
+            r = 178; g = 172; b = 156;
+          } else if (isBark) {
+            r = 64 + crumb * 22; g = 44 + crumb * 15; b = 28 + crumb * 10;
           } else {
-            r = 28 + gran * 30;
-            g = 21 + gran * 21;
-            b = 14 + gran * 14;
+            const darkCrevice = crumb < 0.36 ? 0.52 : 1.0;
+            r = (26 + gran * 28) * darkCrevice;
+            g = (19 + gran * 20) * darkCrevice;
+            b = (12 + gran * 13) * darkCrevice;
+          }
+          if (rootBlend > 0) {
+            r = r + (152 - r) * rootBlend;
+            g = g + (136 - g) * rootBlend;
+            b = b + (98 - b) * rootBlend;
           }
         }
         strataH[y * w + x] = ht;
@@ -201,28 +233,30 @@ export function createProceduralTextures() {
     }
     ctx.putImageData(img, 0, 0);
   });
-  const strataNormal = heightToNormalTexture(strataH, 512, 256, 3.8);
+  const strataNormal = heightToNormalTexture(strataH, sW, sH, 4.4);
 
-  // 4. Forest Floor Top Soil (Dark moist peat/humus)
-  const floorH = new Float32Array(256 * 256);
-  const floorMap = makeCanvasTexture(256, 256, (ctx, w, h) => {
+  // 4. Granular Crumbly Forest Floor Top Soil (512x512 dark peat/humus + micro-crumbs)
+  const floorH = new Float32Array(512 * 512);
+  const floorMap = makeCanvasTexture(512, 512, (ctx, w, h) => {
     const img = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const n1 = fbm2D((x / w) * 20, (y / h) * 20, 4, 511);
-        const n2 = fbm2D((x / w) * 60, (y / h) * 60, 2, 521);
-        const t = 0.65 * n1 + 0.35 * n2;
+        const n1 = fbm2D((x / w) * 24, (y / h) * 24, 4, 511);
+        const n2 = fbm2D((x / w) * 72, (y / h) * 72, 3, 521);
+        const crumb = fbm2D((x / w) * 140, (y / h) * 140, 2, 533);
+        const t = 0.5 * n1 + 0.32 * n2 + 0.18 * crumb;
         floorH[y * w + x] = t;
+        const shade = crumb < 0.34 ? 0.55 : 1.0;
         const p = (y * w + x) * 4;
-        img.data[p] = Math.round(24 + t * 28);
-        img.data[p + 1] = Math.round(18 + t * 22);
-        img.data[p + 2] = Math.round(11 + t * 14);
+        img.data[p] = Math.round((22 + t * 32) * shade);
+        img.data[p + 1] = Math.round((16 + t * 23) * shade);
+        img.data[p + 2] = Math.round((10 + t * 15) * shade);
         img.data[p + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
   });
-  const floorNormal = heightToNormalTexture(floorH, 256, 256, 2.8);
+  const floorNormal = heightToNormalTexture(floorH, 512, 512, 3.8);
 
   // 5. Slate / River Stone
   const stoneH = new Float32Array(256 * 256);
@@ -343,15 +377,18 @@ export function createProceduralTextures() {
   fittoniaNormal.wrapS = THREE.ClampToEdgeWrapping;
   fittoniaNormal.wrapT = THREE.ClampToEdgeWrapping;
 
-  // Soft radial particle sprite for mist motes & spray droplets
+  // Soft radial particle sprite for mist motes, spray droplets & caustic glow (ClampToEdge prevents box border)
   const particleSprite = makeCanvasTexture(32, 32, (ctx, w, h) => {
     const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.45, 'rgba(255,255,255,0.65)');
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.82, 'rgba(255,255,255,0)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
   });
+  particleSprite.wrapS = THREE.ClampToEdgeWrapping;
+  particleSprite.wrapT = THREE.ClampToEdgeWrapping;
 
   return {
     walnutMap,

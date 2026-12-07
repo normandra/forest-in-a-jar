@@ -205,7 +205,8 @@ export class ObservatoryHUD {
     this.el.valRh.textContent = `${s.relativeHumidityPct.toFixed(1)}%`;
     this.el.valDew.textContent = `${s.dewPointC.toFixed(1)}° / ${s.glassMeanTempC.toFixed(1)}°C`;
     this.el.valGas.textContent = `${Math.round(s.co2Ppm)} ppm / ${s.o2Pct.toFixed(2)}%`;
-    this.el.valSoil.textContent = `${(s.soilTheta * 100).toFixed(1)}% / ${s.soilMatricPotentialM.toFixed(1)}m`;
+    const crustPct = s.soilLayerThetaEff ? Math.round(s.soilLayerThetaEff[0] * 100) : Math.round(s.soilThetaEff * 100);
+    this.el.valSoil.textContent = `${(s.soilTheta * 100).toFixed(1)}% · Crust ${crustPct}%`;
     this.el.valPar.textContent = `${Math.round(s.parUmolM2S)} µmol`;
     this.el.valTurgor.textContent = `${Math.round(s.turgor * 100)}%`;
     this.el.valMold.textContent = `${(s.moldC * 1000).toFixed(0)} / ${(s.myceliumC * 1000).toFixed(0)} mg`;

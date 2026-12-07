@@ -11,8 +11,8 @@ import { buildJarAndCondensation } from './jarAndCondensation.js';
 export const CAMERA_PRESETS = {
   hero: {
     label: 'Hero Jar',
-    pos: [0.35, 2.05, 5.2],
-    target: [0, 1.32, 0],
+    pos: [0.35, 1.98, 5.55],
+    target: [0, 1.38, 0],
   },
   moss: {
     label: 'Macro Moss',
@@ -121,8 +121,29 @@ export class SceneManager {
     this.mistTimer = 0;
 
     this._camAnim = null;
+    this._perf = {
+      frames: 0,
+      lastFpsTime: performance.now(),
+      fps: 60,
+      simMs: 0,
+      renderMs: 0,
+    };
     this._onResize = this.resize.bind(this);
     window.addEventListener('resize', this._onResize);
+  }
+
+  getPerfStats() {
+    const info = this.renderer.info;
+    return {
+      fps: Math.round(this._perf.fps),
+      simMs: Number(this._perf.simMs.toFixed(2)),
+      renderMs: Number(this._perf.renderMs.toFixed(2)),
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      isMobile: this.isMobile,
+    };
   }
 
   setCameraPreset(presetId) {
@@ -177,11 +198,12 @@ export class SceneManager {
     }
     this.controls.update();
 
+    const t0 = performance.now();
     this.env.update(simState, dtReal);
     this.hardscape.update(simState);
-    this.flora.update(simState, this.env.sunLight.position, elapsedReal);
+    this.flora.update(simState, this.env.sunLight.position, elapsedReal, engine.ecology);
     this.microfauna.update(engine.ecology, elapsedReal);
-    this.jar.update(simState, dtReal);
+    this.jar.update(simState, dtReal, this.env.sunLight.position);
 
     if (this.mistTimer > 0) {
       this.mistTimer = Math.max(0, this.mistTimer - dtReal);
@@ -201,6 +223,14 @@ export class SceneManager {
     }
 
     this.renderer.render(this.scene, this.camera);
+    const t1 = performance.now();
+    this._perf.renderMs = this._perf.renderMs * 0.9 + (t1 - t0) * 0.1;
+    this._perf.frames++;
+    if (t1 - this._perf.lastFpsTime >= 500) {
+      this._perf.fps = (this._perf.frames * 1000) / (t1 - this._perf.lastFpsTime);
+      this._perf.frames = 0;
+      this._perf.lastFpsTime = t1;
+    }
   }
 
   dispose() {

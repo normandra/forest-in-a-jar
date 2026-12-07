@@ -60,6 +60,10 @@ class CondensationSimulator {
     }
 
     this._renderAccum = 0;
+    // O(N) spatial hash grid buckets for droplet coalescence (16 azimuth x 10 height)
+    this._gridU = 16;
+    this._gridY = 10;
+    this._buckets = Array.from({ length: this._gridU * this._gridY }, () => []);
     this.paintMistTexture();
   }
 
@@ -133,26 +137,58 @@ class CondensationSimulator {
       }
     }
 
-    // 3. Coalescence pass conserving area (r_new = hypot(r1, r2))
+    // 3. O(N) Spatial Hash Grid Coalescence pass conserving area (r_new = hypot(r1, r2))
+    const gu = this._gridU;
+    const gy = this._gridY;
+    const buckets = this._buckets;
+    for (let b = 0; b < buckets.length; b++) buckets[b].length = 0;
+
+    for (let i = 0; i < this.droplets.length; i++) {
+      const d = this.droplets[i];
+      const bi = Math.max(0, Math.min(gu - 1, Math.floor(d.u * gu)));
+      const bj = Math.max(0, Math.min(gy - 1, Math.floor(((d.y - 0.90) / 1.62) * gy)));
+      buckets[bj * gu + bi].push(i);
+    }
+
     for (let i = 0; i < this.droplets.length; i++) {
       const a = this.droplets[i];
-      if (!a) continue;
-      for (let j = i + 1; j < this.droplets.length; j++) {
-        const b = this.droplets[j];
-        if (!b) continue;
-        let du = Math.abs(a.u - b.u);
-        if (du > 0.5) du = 1 - du;
-        const dx = du * 6.8;
-        const dy = a.y - b.y;
-        const sumR = (a.r + b.r) * 1.15;
-        if (dx * dx + dy * dy < sumR * sumR) {
-          a.r = Math.min(0.036, Math.hypot(a.r, b.r));
-          a.vy = Math.max(a.vy, b.vy);
-          this.droplets.splice(j, 1);
-          j--;
+      if (!a || a.r <= 0) continue;
+      const bi = Math.max(0, Math.min(gu - 1, Math.floor(a.u * gu)));
+      const bj = Math.max(0, Math.min(gy - 1, Math.floor(((a.y - 0.90) / 1.62) * gy)));
+
+      for (let dj = -1; dj <= 1; dj++) {
+        const nj = bj + dj;
+        if (nj < 0 || nj >= gy) continue;
+        for (let di = -1; di <= 1; di++) {
+          const ni = (bi + di + gu) % gu;
+          const cell = buckets[nj * gu + ni];
+          for (let c = 0; c < cell.length; c++) {
+            const j = cell[c];
+            if (j <= i) continue;
+            const b = this.droplets[j];
+            if (!b || b.r <= 0) continue;
+            let du = Math.abs(a.u - b.u);
+            if (du > 0.5) du = 1 - du;
+            const dx = du * 6.8;
+            const dy = a.y - b.y;
+            const sumR = (a.r + b.r) * 1.15;
+            if (dx * dx + dy * dy < sumR * sumR) {
+              a.r = Math.min(0.036, Math.hypot(a.r, b.r));
+              a.vy = Math.max(a.vy, b.vy);
+              b.r = 0; // mark dead for single linear compaction
+            }
+          }
         }
       }
     }
+
+    let writeIdx = 0;
+    for (let i = 0; i < this.droplets.length; i++) {
+      if (this.droplets[i].r > 0) {
+        this.droplets[writeIdx++] = this.droplets[i];
+      }
+    }
+    this.droplets.length = writeIdx;
 
     this._renderAccum += dt;
     if (this._renderAccum >= (this.isMobile ? 0.1 : 0.06)) {
@@ -287,19 +323,54 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   mistVeilMesh.renderOrder = 4;
   group.add(mistVeilMesh);
 
-  // 3. Real 3D GPU-Instanced Hemispherical Water Droplets on Inner Jar Wall
-  const dropGeo = new THREE.SphereGeometry(1, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  // 3. Physically Realistic Clear Glassy 3D Water Droplets (Fresnel rim + specular glint + lens crescent, NO white dots!)
+  const dropGeo = new THREE.SphereGeometry(1, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
   dropGeo.rotateX(Math.PI / 2); // dome bulges outward along +Z for lookAt alignment
-  const dropMat = new THREE.MeshPhysicalMaterial({
-    color: 0xebfaff,
+  const dropMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.54,
     depthWrite: false,
-    roughness: 0.03,
-    metalness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    envMapIntensity: 2.4,
+    side: THREE.FrontSide,
+    uniforms: {
+      uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() },
+    },
+    vertexShader: `
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        #ifdef USE_INSTANCING
+          vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          mat3 instMat = mat3(instanceMatrix);
+          vNormalW = normalize(mat3(modelMatrix) * instMat * normal);
+        #else
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+        #endif
+        vViewDirW = normalize(cameraPosition - worldPos.xyz + vec3(1e-5));
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uSunDir;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vec3 N = normalize(vNormalW + vec3(1e-5));
+        vec3 V = normalize(vViewDirW + vec3(1e-5));
+        vec3 L = normalize(uSunDir + vec3(1e-5));
+        float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+        // Glassy Fresnel rim around droplet edge
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 2.3);
+        // Crisp sunlit specular sparkle + secondary sky bounce
+        vec3 H = normalize(L + V);
+        float spec = pow(max(0.0001, dot(N, H)), 96.0);
+        // Subtle lower-edge refractive lens shading
+        float lowerShade = smoothstep(0.3, -0.6, N.y) * 0.25;
+        vec3 baseTint = mix(vec3(0.10, 0.18, 0.16), vec3(0.75, 0.92, 0.96), fresnel);
+        vec3 col = baseTint + vec3(1.0, 0.98, 0.92) * spec * 1.45;
+        float alpha = clamp(fresnel * 0.62 + spec * 0.95 + lowerShade * 0.35 + 0.06, 0.0, 0.92);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
   });
   const dropMesh = new THREE.InstancedMesh(dropGeo, dropMat, condensationSim.maxDrops);
   dropMesh.renderOrder = 5;
@@ -332,19 +403,36 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkGroup.position.copy(corkClosedPos);
   group.add(corkGroup);
 
-  // 5. Visible False-Bottom LECA Water Table Meniscus Ring
-  const waterRingGeo = new THREE.TorusGeometry(1.061, 0.008, 10, 64);
-  waterRingGeo.rotateX(Math.PI / 2);
-  const waterRingMat = new THREE.MeshStandardMaterial({
-    color: 0x3b7c96,
+  // 5. Realistic Dark-Amber Perched Water Volume + Subtle Specular Capillary Meniscus (replaces neon cyan torus)
+  const waterVolGeo = new THREE.CylinderGeometry(1.061, 1.054, 1.0, 64, 1, true);
+  const waterVolMat = new THREE.MeshPhysicalMaterial({
+    color: 0x162d36,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
     roughness: 0.04,
-    metalness: 0.35,
-    emissive: 0x10303f,
-    emissiveIntensity: 0.45,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    envMapIntensity: 1.6,
   });
-  const waterRing = new THREE.Mesh(waterRingGeo, waterRingMat);
-  waterRing.position.y = 0.14;
-  group.add(waterRing);
+  const waterVol = new THREE.Mesh(waterVolGeo, waterVolMat);
+  waterVol.renderOrder = 1;
+  group.add(waterVol);
+
+  const meniscusGeo = new THREE.TorusGeometry(1.059, 0.0045, 8, 64);
+  meniscusGeo.rotateX(Math.PI / 2);
+  const meniscusMat = new THREE.MeshPhysicalMaterial({
+    color: 0x6ea6b8,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    roughness: 0.03,
+    metalness: 0.2,
+    clearcoat: 1.0,
+  });
+  const waterMeniscus = new THREE.Mesh(meniscusGeo, meniscusMat);
+  waterMeniscus.renderOrder = 1;
+  group.add(waterMeniscus);
 
   const dummy = new THREE.Object3D();
   const lookTarget = new THREE.Vector3();
@@ -379,7 +467,10 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     getDisplayMode() {
       return displayMode;
     },
-    update(simState, dtReal) {
+    update(simState, dtReal, sunDirWorld = null) {
+      if (sunDirWorld) {
+        dropMat.uniforms.uSunDir.value.copy(sunDirWorld).normalize();
+      }
       if (displayMode === 'condensation') {
         condensationSim.step(simState, dtReal);
 
@@ -395,7 +486,6 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
           dummy.position.set(x, d.y, z);
           lookTarget.set(x * 2, d.y, z * 2);
           dummy.lookAt(lookTarget);
-          // Slightly elongate vertically when sliding
           const stretch = 1.0 + Math.min(0.65, d.vy * 1.4);
           dummy.scale.set(d.r, d.r * stretch, d.r * 0.55);
           dummy.updateMatrix();
@@ -417,8 +507,13 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       }
 
       const hFrac = Math.max(0.02, Math.min(1.0, simState.waterTableHeightFrac));
-      waterRing.visible = hFrac > 0.04;
-      waterRing.position.y = 0.075 + hFrac * 0.21;
+      const waterHeight = Math.max(0.015, hFrac * 0.21);
+      const showWater = hFrac > 0.04;
+      waterVol.visible = showWater;
+      waterMeniscus.visible = showWater;
+      waterVol.scale.y = waterHeight;
+      waterVol.position.y = 0.068 + waterHeight * 0.5;
+      waterMeniscus.position.y = 0.068 + waterHeight;
     },
   };
 }

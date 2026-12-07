@@ -86,10 +86,32 @@ export function computeSoilHydraulics(soilWaterG) {
   };
 }
 
+const LAYER_WEIGHTS = [0.08, 0.14, 0.18, 0.20, 0.20, 0.20];
+const _tmpLayerTheta = new Float64Array(6);
+
+export function initSoilLayers(soilWaterG) {
+  const out = new Float64Array(6);
+  for (let k = 0; k < 6; k++) out[k] = soilWaterG * LAYER_WEIGHTS[k];
+  return out;
+}
+
+export function computeLayerThetaEff(layerWaterG, outOpt = null) {
+  const { soilVolumeM3, thetaR, thetaS } = SOIL_HYDRAULICS;
+  const invSpan = 1.0 / (thetaS - thetaR);
+  const out = outOpt || new Float64Array(6);
+  for (let k = 0; k < 6; k++) {
+    const volK = soilVolumeM3 * LAYER_WEIGHTS[k];
+    const thetaK = (layerWaterG[k] * 1e-6) / volK;
+    const norm = (thetaK - thetaR) * invSpan;
+    out[k] = norm < 0 ? 0 : norm > 1 ? 1 : norm;
+  }
+  return out;
+}
+
 /**
  * Steps the strictly mass-conserving closed-loop water cycle:
  * Pools (in grams):
- *   waterVaporG, condensateG, mossWaterG, soilWaterG, drainageWaterG
+ *   waterVaporG, condensateG, mossWaterG, soilWaterG (distributed across 6 Richards layers), drainageWaterG
  * Returns updated pools + diagnostic fluxes.
  */
 export function stepHydrology(state, biochemHydro, dtSec) {
@@ -103,12 +125,17 @@ export function stepHydrology(state, biochemHydro, dtSec) {
     ambientTempC,
     ambientHumidityPct,
     soilWaterG,
+    soilLayerWaterG,
     drainageWaterG,
     mossWaterG,
     waterVaporG,
     condensateG,
     mossC,
   } = state;
+
+  const layers = soilLayerWaterG && soilLayerWaterG.length === 6
+    ? soilLayerWaterG
+    : initSoilLayers(soilWaterG);
 
   const hydraulics = computeSoilHydraulics(soilWaterG);
   const eSatAir = saturationVaporPressurePa(airTempC);
@@ -200,6 +227,16 @@ export function stepHydrology(state, biochemHydro, dtSec) {
   nextMossWaterG -= mossEvapG;
   let nextVaporG = waterVaporG + soilEvapG + transpG + mossEvapG;
 
+  // Apply directional vertical fluxes to the 6-layer soil/fine-dirt Richards profile:
+  // Layer 0 = surface fine-dirt crust, Layers 1-4 = root/humus horizons, Layer 5 = charcoal/LECA base
+  layers[0] -= soilEvapG + soilToMossG;
+  const transpPerRootLayer = transpG * 0.25;
+  layers[1] -= transpPerRootLayer;
+  layers[2] -= transpPerRootLayer;
+  layers[3] -= transpPerRootLayer;
+  layers[4] -= transpPerRootLayer;
+  layers[5] -= soilDrainFluxG;
+
   // 5. Directional glass condensation & re-evaporation
   // Split glass area into sunlit half and shaded half
   const halfGlassArea = JAR_GEOMETRY.glassAreaM2 * 0.5;
@@ -253,8 +290,40 @@ export function stepHydrology(state, biochemHydro, dtSec) {
     nextCondensateG -= runoffG;
     const toMoss = runoffG * 0.45;
     nextMossWaterG += toMoss;
-    nextSoilWaterG += runoffG - toMoss;
+    const toSoilRunoff = runoffG - toMoss;
+    nextSoilWaterG += toSoilRunoff;
+    layers[0] += toSoilRunoff;
   }
+
+  // 6b. 1D Darcy-Richards vertical redistribution across the 6 soil/fine-dirt layers
+  // Preserves exact total mass: sum(layers) === nextSoilWaterG
+  const soilMinLayerG = SOIL_HYDRAULICS.soilVolumeM3 * SOIL_HYDRAULICS.thetaR * 1e6;
+  const kDiff = 0.00045 * (0.2 + 0.8 * hydraulics.thetaEff);
+  const diffAlpha = Math.min(0.42, kDiff * dtSec);
+  const layerTheta = computeLayerThetaEff(layers, _tmpLayerTheta);
+  for (let k = 0; k < 5; k++) {
+    // Downward gravity bias (+0.025) + matric suction gradient (thetaEff[k] - thetaEff[k+1])
+    const grad = (layerTheta[k] - layerTheta[k + 1]) + 0.025;
+    const flux = grad * diffAlpha * (layers[k] + layers[k + 1]) * 0.25;
+    const clampedFlux =
+      flux >= 0
+        ? Math.min(Math.max(0, layers[k] - soilMinLayerG * LAYER_WEIGHTS[k]), flux)
+        : -Math.min(Math.max(0, layers[k + 1] - soilMinLayerG * LAYER_WEIGHTS[k + 1]), -flux);
+    layers[k] -= clampedFlux;
+    layers[k + 1] += clampedFlux;
+  }
+
+  // Enforce exact sum(layers) === nextSoilWaterG (machine-precision conservation)
+  let layerSum = 0;
+  for (let k = 0; k < 6; k++) {
+    if (layers[k] < 0) layers[k] = 0;
+    layerSum += layers[k];
+  }
+  if (layerSum > 1e-9) {
+    const scaleL = nextSoilWaterG / layerSum;
+    for (let k = 0; k < 6; k++) layers[k] *= scaleL;
+  }
+  const nextLayerThetaEff = computeLayerThetaEff(layers, state.soilLayerThetaEff);
 
   // 7. Open-lid ventilation exchange with room air (only when unsealed)
   let ventWaterDeltaG = 0;
@@ -277,6 +346,8 @@ export function stepHydrology(state, biochemHydro, dtSec) {
     condensateG: nextCondensateG,
     mossWaterG: nextMossWaterG,
     soilWaterG: nextSoilWaterG,
+    soilLayerWaterG: layers,
+    soilLayerThetaEff: nextLayerThetaEff,
     drainageWaterG: nextDrainageWaterG,
     ventWaterDeltaG,
     relativeHumidityPct: rhFinal,

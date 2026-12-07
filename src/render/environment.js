@@ -75,7 +75,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   tableMesh.receiveShadow = true;
   scene.add(tableMesh);
 
-  // Subtle dark cork/felt coaster pad directly beneath jar
+  // Subtle dark cork/felt coaster pad + warm soft glass caustic glow on walnut tabletop
   const coaster = new THREE.Mesh(
     new THREE.CylinderGeometry(1.18, 1.21, 0.025, 48),
     new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.92, metalness: 0.0 })
@@ -83,6 +83,19 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   coaster.position.y = -0.012;
   coaster.receiveShadow = true;
   scene.add(coaster);
+
+  const causticMat = new THREE.MeshBasicMaterial({
+    map: textures.particleSprite,
+    color: 0xdff5c8,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), causticMat);
+  causticDisc.rotation.x = -Math.PI / 2;
+  causticDisc.position.set(-0.9, 0.005, -0.7);
+  scene.add(causticDisc);
 
   // --- Lights ---
   const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.8);
@@ -235,6 +248,14 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       );
       beamMesh.lookAt(0, 0.9, 0);
       beamMesh.rotateX(Math.PI / 2);
+
+      // Glass caustic projection slides opposite sun direction on tabletop
+      causticDisc.position.set(
+        -sunLight.position.x * 0.24,
+        0.005,
+        -sunLight.position.z * 0.24
+      );
+      causticMat.opacity = Math.max(0.02, dayVis * 0.22);
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;

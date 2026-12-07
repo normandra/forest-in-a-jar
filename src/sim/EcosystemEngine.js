@@ -1,6 +1,6 @@
 import { JAR_GEOMETRY, PHYSICS, SCENARIO_PRESETS } from './constants.js';
 import { computeSolarForcing, stepThermodynamics } from './thermodynamics.js';
-import { computeSoilHydraulics, saturationVaporPressurePa, stepHydrology, vaporMassFromPressureG } from './hydrology.js';
+import { computeLayerThetaEff, computeSoilHydraulics, initSoilLayers, saturationVaporPressurePa, stepHydrology, vaporMassFromPressureG } from './hydrology.js';
 import { evaluatePhotosynthesis, stepBiogeochemistry } from './biogeochemistry.js';
 import { EcologySystem } from './ecology.js';
 
@@ -11,14 +11,14 @@ const HISTORY_CAPACITY = 240;
  * FvCB Biogeochemistry, and Spatial Agent-Based Microfauna Ecology.
  */
 export class EcosystemEngine {
-  constructor(presetId = 'balanced') {
+  constructor(presetId = 'balanced', skipPrewarm = false) {
     this.ecology = new EcologySystem(2026);
     this.history = [];
     this._historyAccumSec = 0;
-    this.loadPreset(presetId);
+    this.loadPreset(presetId, skipPrewarm);
   }
 
-  loadPreset(presetId = 'balanced') {
+  loadPreset(presetId = 'balanced', skipPrewarm = false) {
     const p = SCENARIO_PRESETS[presetId] || SCENARIO_PRESETS.balanced;
     const airCarbonG = (p.co2Ppm * 1e-6) * JAR_GEOMETRY.airMolesTotal * PHYSICS.M_CARBON;
     const o2Moles = (p.o2Pct / 100.0) * JAR_GEOMETRY.airMolesTotal;
@@ -66,6 +66,8 @@ export class EcosystemEngine {
       condensateG: p.condensateG,
       mossWaterG: p.mossWaterG,
       soilWaterG: p.soilWaterG,
+      soilLayerWaterG: initSoilLayers(p.soilWaterG),
+      soilLayerThetaEff: computeLayerThetaEff(initSoilLayers(p.soilWaterG)),
       drainageWaterG: p.drainageWaterG,
       relativeHumidityPct: 88,
       dewPointC: p.ambientTempC - 1.5,
@@ -121,9 +123,17 @@ export class EcosystemEngine {
 
     this.history = [];
     this._historyAccumSec = 0;
-    // Perform one tiny zero-impact diagnostics refresh
-    this.advanceSeconds(1.0);
-    this._recordHistorySample();
+    // Pre-populate 24h of diurnal telemetry charts via an isolated shadow copy so t=0 initial state & mass baseline stay exact!
+    if (!skipPrewarm) {
+      const shadow = new EcosystemEngine(p.id, true);
+      shadow.advanceSeconds(86400);
+      this.history = shadow.history.map((pt) => ({ ...pt, day: pt.day - 1.0 }));
+      this.advanceSeconds(1.0);
+    } else {
+      // Perform one tiny zero-impact diagnostics refresh
+      this.advanceSeconds(1.0);
+      this._recordHistorySample();
+    }
   }
 
   getTotalWaterG() {
@@ -270,12 +280,16 @@ export class EcosystemEngine {
   }
 
   mist(waterGrams = 18.0) {
-    // Misting deposits fine droplets on moss, foliage/air, and upper soil
+    // Misting deposits fine droplets on moss, foliage/air, and directly wets surface fine-dirt crust (layer 0)
     const toMoss = waterGrams * 0.55;
     const toSoil = waterGrams * 0.38;
     const toCondensate = waterGrams * 0.07;
     this.state.mossWaterG += toMoss;
     this.state.soilWaterG += toSoil;
+    if (this.state.soilLayerWaterG) {
+      this.state.soilLayerWaterG[0] += toSoil;
+      this.state.soilLayerThetaEff = computeLayerThetaEff(this.state.soilLayerWaterG);
+    }
     this.state.condensateG += toCondensate;
     this.cumulativeAddedWaterG += waterGrams;
   }

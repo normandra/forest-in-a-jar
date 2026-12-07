@@ -41,11 +41,12 @@ try {
   });
   hud = new ObservatoryHUD(engine, sceneManager);
 
-  // Expose for live scientific inspection & browser verification
+  // Expose for live scientific inspection & performance profiling
   window.__SIM__ = {
     engine,
     sceneManager,
     hud,
+    getPerfStats: () => sceneManager.getPerfStats(),
   };
 } catch (err) {
   showStatusError(`WebGL initialization failed: ${err?.message || err}`);
@@ -63,7 +64,9 @@ function animate(nowMs) {
   elapsedRealSec += dtReal;
 
   try {
+    const ts0 = performance.now();
     engine.step(dtReal);
+    sceneManager._perf.simMs = sceneManager._perf.simMs * 0.9 + (performance.now() - ts0) * 0.1;
     sceneManager.render(engine, dtReal, elapsedRealSec);
     hud.update(dtReal);
     if (!firstFrameRendered) {

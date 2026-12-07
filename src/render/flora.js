@@ -338,7 +338,7 @@ export function buildFlora(scene, textures, hardscape) {
       mesh.receiveShadow = true;
       fPivot.add(mesh);
       crown.add(fPivot);
-      fernPivots.push({ pivot: fPivot, baseTilt, phase: rng() * Math.PI * 2 });
+      fernPivots.push({ pivot: fPivot, baseTilt, yaw, phase: rng() * Math.PI * 2 });
     }
 
     // Coiled young fiddlehead croziers in center of crown
@@ -418,7 +418,7 @@ export function buildFlora(scene, textures, hardscape) {
       leafPivot.add(leafMesh);
       node.add(leafPivot);
       rGroup.add(node);
-      fitLeaves.push({ pivot: leafPivot, basePitch, phase: rng() * Math.PI * 2 });
+      fitLeaves.push({ pivot: leafPivot, basePitch, yaw, phase: rng() * Math.PI * 2 });
     }
   }
 
@@ -567,11 +567,32 @@ export function buildFlora(scene, textures, hardscape) {
   const foliageMats = [mossCushionMat, mossTuftMat, fernMat, fittoniaMat, vineLeafMat, pepMat];
   const healthyEmit = new THREE.Color(0x215216);
   const chloroticEmit = new THREE.Color(0x3a3b12);
+  let swayX = 0;
+  let swayZ = 0;
+  let swayVelX = 0;
+  let swayVelZ = 0;
 
   return {
     group,
     mossSurfaceY,
-    update(simState, sunDirWorld, timeSec, ecology = null) {
+    update(simState, sunDirWorld, timeSec, ecology = null, physState = null, dtReal = 0.016) {
+      const dtPhys = Math.min(0.05, Math.max(0.001, dtReal));
+      if (physState && physState.localAccel) {
+        const ax = Math.max(-18, Math.min(18, physState.localAccel.x));
+        const az = Math.max(-18, Math.min(18, physState.localAccel.z));
+        const fx = -ax * 0.042 - 28.0 * swayX - 4.2 * swayVelX;
+        const fz = -az * 0.042 - 28.0 * swayZ - 4.2 * swayVelZ;
+        swayVelX += fx * dtPhys;
+        swayVelZ += fz * dtPhys;
+        swayX = Math.max(-0.24, Math.min(0.24, swayX + swayVelX * dtPhys));
+        swayZ = Math.max(-0.24, Math.min(0.24, swayZ + swayVelZ * dtPhys));
+      } else {
+        swayVelX *= 0.85;
+        swayVelZ *= 0.85;
+        swayX *= 0.9;
+        swayZ *= 0.9;
+      }
+
       const parFactor = Math.min(1, simState.parUmolM2S / 220);
       const emitStrength = 0.05 + parFactor * 0.24;
       const healthMix = Math.max(0, Math.min(1, (0.85 - simState.chlorophyllHealth) * 1.8));
@@ -588,17 +609,21 @@ export function buildFlora(scene, textures, hardscape) {
       fittoniaGroup.scale.setScalar(fitScale);
       vineGroup.scale.setScalar(vineScale);
 
-      // Fittonia dramatic turgor wilting (0.1 = deeply wilted drooping leaves, 1.0 = perky horizontal/upward)
+      // Fittonia dramatic turgor wilting + inertial jar acceleration flex
       const wilt = Math.max(0, 1.0 - simState.turgor);
       for (const fl of fitLeaves) {
         const sway = Math.sin(timeSec * 0.9 + fl.phase) * 0.014;
-        fl.pivot.rotation.x = fl.basePitch + wilt * 0.92 + sway;
+        const inertial = (swayZ * Math.cos(fl.yaw) - swayX * Math.sin(fl.yaw)) * 0.55;
+        fl.pivot.rotation.x = fl.basePitch + wilt * 0.92 + sway + inertial;
+        fl.pivot.rotation.z = (swayX * Math.cos(fl.yaw) + swayZ * Math.sin(fl.yaw)) * 0.35;
       }
 
-      // Ferns gently relax fronds when dehydrated + subtle air-current sway
+      // Ferns gently relax fronds when dehydrated + inertial spring sway from jar shaking
       for (const fp of fernPivots) {
         const sway = Math.sin(timeSec * 0.75 + fp.phase) * 0.018;
-        fp.pivot.rotation.x = fp.baseTilt + wilt * 0.34 + sway;
+        const inertial = (swayZ * Math.cos(fp.yaw) - swayX * Math.sin(fp.yaw)) * 0.92;
+        fp.pivot.rotation.x = fp.baseTilt + wilt * 0.34 + sway + inertial;
+        fp.pivot.rotation.z = (swayX * Math.cos(fp.yaw) + swayZ * Math.sin(fp.yaw)) * 0.52;
       }
 
       // Moss hydration lushness & thickness (deep rich forest emerald cushion base)

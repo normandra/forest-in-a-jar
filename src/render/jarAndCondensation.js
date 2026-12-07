@@ -76,11 +76,13 @@ class CondensationSimulator {
     this.paintMistTexture();
   }
 
-  step(simState, dtReal) {
+  step(simState, dtReal, physState = null) {
     const condNorm = Math.min(1.0, simState.condensateG / 2.2);
     const sunDirBias = simState.sunAzimuthRad;
     const sunClearing = Math.max(0, (simState.glassSunTempC - simState.dewPointC) * 0.35);
     const dt = Math.min(0.05, dtReal);
+    const shakeMag = physState ? Math.min(1.5, Math.max(0, physState.shakeMag || 0)) : 0;
+    const slideThresh = Math.max(0.009, 0.021 - shakeMag * 0.0085);
 
     // 1. Update directional micro-fog grid
     const fw = this.fogW;
@@ -125,11 +127,11 @@ class CondensationSimulator {
         d.r -= dt * 0.0011;
       }
 
-      // Gravity threshold -> slide downward wiping clear streak through mist veil
-      if (d.r > 0.021) {
-        d.vy = Math.min(0.45, d.vy + (d.r - 0.019) * 3.8 * dt);
+      // Gravity + physical shake threshold -> slide downward wiping clear streak through mist veil
+      if (d.r > slideThresh) {
+        d.vy = Math.min(0.55, d.vy + (Math.max(0.002, d.r - 0.016) * 3.8 + shakeMag * 0.65) * dt);
         d.y -= d.vy * dt;
-        d.u = (d.u + (Math.random() - 0.5) * 0.003 * dt * 20 + 1) % 1;
+        d.u = (d.u + (Math.random() - 0.5) * 0.003 * dt * (20 + shakeMag * 18) + 1) % 1;
 
         const wi = Math.max(0, Math.min(fw - 1, Math.floor(d.u * fw)));
         const wj = Math.max(0, Math.min(fh - 1, Math.floor((1 - (d.y - 0.92) / 1.56) * fh)));
@@ -416,7 +418,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const corkClosedPos = new THREE.Vector3(0, 2.86, 0);
   const corkOpenPos = new THREE.Vector3(1.42, 0.17, 0.55);
   corkGroup.position.copy(corkClosedPos);
-  group.add(corkGroup);
+  const corkParent = opts.corkParent || group;
+  corkParent.add(corkGroup);
 
   // 5. Realistic Dark-Amber Perched Water Volume + Subtle Specular Capillary Meniscus (wraps cleanly outside LECA pebbles inside 1.12 glass)
   const waterVolGeo = new THREE.CylinderGeometry(1.090, 1.084, 1.0, 64, 1, true);
@@ -456,6 +459,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
 
   return {
     group,
+    jarMesh,
+    corkGroup,
+    corkClosedPos,
     condensationSim,
     setDisplayMode(mode) {
       displayMode = mode;
@@ -482,12 +488,12 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     getDisplayMode() {
       return displayMode;
     },
-    update(simState, dtReal, sunDirWorld = null) {
+    update(simState, dtReal, sunDirWorld = null, physState = null) {
       if (sunDirWorld) {
         dropMat.uniforms.uSunDir.value.copy(sunDirWorld).normalize();
       }
       if (displayMode === 'condensation') {
-        condensationSim.step(simState, dtReal);
+        condensationSim.step(simState, dtReal, physState);
 
         const drops = condensationSim.droplets;
         const count = Math.min(condensationSim.maxDrops, drops.length);
@@ -509,16 +515,26 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         dropMesh.instanceMatrix.needsUpdate = true;
       }
 
-      const targetT = simState.sealed ? 0 : 1;
-      corkAnimT += (targetT - corkAnimT) * Math.min(1, dtReal * 5.0);
-      if (corkAnimT < 0.01) {
-        corkGroup.position.copy(corkClosedPos);
-        corkGroup.rotation.set(0, 0, 0);
+      if (physState && physState.corkPose) {
+        corkGroup.position.set(physState.corkPose.pos.x, physState.corkPose.pos.y, physState.corkPose.pos.z);
+        corkGroup.quaternion.set(
+          physState.corkPose.quat.x,
+          physState.corkPose.quat.y,
+          physState.corkPose.quat.z,
+          physState.corkPose.quat.w
+        );
       } else {
-        const arcY = Math.sin(corkAnimT * Math.PI) * 0.95;
-        corkGroup.position.lerpVectors(corkClosedPos, corkOpenPos, corkAnimT);
-        corkGroup.position.y += arcY;
-        corkGroup.rotation.z = -corkAnimT * 0.25;
+        const targetT = simState.sealed ? 0 : 1;
+        corkAnimT += (targetT - corkAnimT) * Math.min(1, dtReal * 5.0);
+        if (corkAnimT < 0.01) {
+          corkGroup.position.copy(corkClosedPos);
+          corkGroup.rotation.set(0, 0, 0);
+        } else {
+          const arcY = Math.sin(corkAnimT * Math.PI) * 0.95;
+          corkGroup.position.lerpVectors(corkClosedPos, corkOpenPos, corkAnimT);
+          corkGroup.position.y += arcY;
+          corkGroup.rotation.z = -corkAnimT * 0.25;
+        }
       }
 
       const hFrac = Math.max(0.02, Math.min(1.0, simState.waterTableHeightFrac));
@@ -529,6 +545,10 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       waterVol.scale.y = waterHeight;
       waterVol.position.y = 0.068 + waterHeight * 0.5;
       waterMeniscus.position.y = 0.068 + waterHeight;
+      const sloshX = physState ? Math.max(-0.24, Math.min(0.24, physState.sloshX || 0)) : 0;
+      const sloshZ = physState ? Math.max(-0.24, Math.min(0.24, physState.sloshZ || 0)) : 0;
+      waterVol.rotation.set(sloshZ, 0, -sloshX);
+      waterMeniscus.rotation.set(sloshZ, 0, -sloshX);
     },
   };
 }

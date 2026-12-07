@@ -41,11 +41,61 @@ try {
   });
   hud = new ObservatoryHUD(engine, sceneManager);
 
-  // Expose for live scientific inspection & performance profiling
+  const handleDropObject = (kind = 'random') => {
+    if (engine.state.sealed) {
+      engine.toggleLid();
+      hud.syncControlsFromState();
+    }
+    return sceneManager.dropPebble(kind);
+  };
+
+  sceneManager.setInteractionHooks({
+    onToggleLid: () => {
+      engine.toggleLid();
+      hud.syncControlsFromState();
+    },
+    onStartle: (intensity) => {
+      engine.ecology.startleSpringtails(intensity);
+    },
+    onDropObject: handleDropObject,
+  });
+  hud.onDropObject = handleDropObject;
+
+  // Initialize Rapier3D WASM physics asynchronously without delaying first WebGL paint
+  sceneManager.initPhysics().then((info) => {
+    hud.setPhysicsBadge(info);
+  });
+
+  // Expose for live scientific inspection, physics control & performance profiling
   window.__SIM__ = {
     engine,
     sceneManager,
     hud,
+    physics: {
+      get backend() {
+        return sceneManager.physics.backend;
+      },
+      get version() {
+        return sceneManager.physics.version;
+      },
+      get bodyCount() {
+        return sceneManager.physics.getDebugInfo().bodyCount;
+      },
+      get jarTiltDeg() {
+        return sceneManager.physics.getDebugInfo().jarTiltDeg;
+      },
+      get jarPos() {
+        return sceneManager.physics.getDebugInfo().jarPos;
+      },
+      get pebbleCount() {
+        return sceneManager.physics.pebbles.length;
+      },
+      tapJar: () => sceneManager.tapJarCenter(),
+      shakeJar: () => sceneManager.shakeJar(),
+      dropObject: (kind = 'random') => handleDropObject(kind),
+      resetJarPose: () => sceneManager.resetJarPose(),
+      setInteractMode: (mode) => hud.setInteractMode(mode),
+    },
     getPerfStats: () => sceneManager.getPerfStats(),
   };
 } catch (err) {

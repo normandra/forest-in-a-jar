@@ -1,0 +1,119 @@
+import { JarPhysics } from '../src/sim/JarPhysics.js';
+import { EcologySystem } from '../src/sim/ecology.js';
+
+function assert(cond, msg) {
+  if (!cond) {
+    print(`FAIL: ${msg}`);
+    throw new Error(msg);
+  }
+  print(`PASS: ${msg}`);
+}
+
+function assertFinitePhysics(phys) {
+  const s = phys.state;
+  const nums = [
+    s.jarPos.x, s.jarPos.y, s.jarPos.z,
+    s.jarQuat.x, s.jarQuat.y, s.jarQuat.z, s.jarQuat.w,
+    s.corkPose.pos.x, s.corkPose.pos.y, s.corkPose.pos.z,
+    s.localAccel.x, s.localAccel.y, s.localAccel.z,
+    s.sloshX, s.sloshZ, s.shakeMag, s.jarTiltDeg,
+  ];
+  for (let i = 0; i < nums.length; i++) {
+    if (!Number.isFinite(nums[i])) throw new Error(`Non-finite physics state field idx=${i}: ${nums[i]}`);
+  }
+  for (let i = 0; i < phys.pebbles.length; i++) {
+    const p = phys.pebbles[i];
+    if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.y) || !Number.isFinite(p.pos.z)) {
+      throw new Error(`Non-finite pebble pos at id=${p.id}`);
+    }
+  }
+}
+
+// 1. Tap impulse moves/tilts jar and settles upright
+{
+  const phys = new JarPhysics();
+  phys.tapJar({ x: 1.0, y: 1.8, z: 0 }, { x: 1, y: 0, z: 0 });
+  let peakTilt = 0;
+  let peakStartle = 0;
+  for (let i = 0; i < 180; i++) {
+    const st = phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+    if (st.jarTiltDeg > peakTilt) peakTilt = st.jarTiltDeg;
+    if (st.pendingStartle > peakStartle) peakStartle = st.pendingStartle;
+  }
+  assert(peakTilt > 0.5, `Tap impulse tilts jar (peak=${peakTilt.toFixed(2)} deg)`);
+  assert(peakStartle >= 0.8, `Tap emits startle impulse (${peakStartle})`);
+  assert(phys.state.jarTiltDeg < 2.5, `Jar settles back upright after tap (final=${phys.state.jarTiltDeg.toFixed(2)} deg)`);
+}
+
+// 2. Shake sequence excites shakeMag & water slosh
+{
+  const phys = new JarPhysics();
+  phys.shakeJar();
+  let peakSlosh = 0;
+  let peakShake = 0;
+  for (let i = 0; i < 90; i++) {
+    const st = phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+    peakSlosh = Math.max(peakSlosh, Math.hypot(st.sloshX, st.sloshZ));
+    peakShake = Math.max(peakShake, st.shakeMag);
+  }
+  assert(peakShake > 1.0, `Shake sequence excites shakeMag (peak=${peakShake.toFixed(2)})`);
+  assert(peakSlosh > 0.02, `Shake sequence induces water table slosh (peak=${peakSlosh.toFixed(4)} rad)`);
+}
+
+// 3. Cork pop-out & seal return + Pebble drop & radial containment
+{
+  const phys = new JarPhysics();
+  const initialCount = phys.pebbles.length;
+  phys.setSealed(false);
+  const dropped = phys.dropObject('acorn');
+  assert(phys.pebbles.length === initialCount + 1, `dropObject increases pebble count (${initialCount} -> ${phys.pebbles.length})`);
+  assert(dropped.pos.y > 2.5, `Dropped acorn starts at neck (y=${dropped.pos.y.toFixed(2)})`);
+
+  for (let i = 0; i < 120; i++) {
+    phys.step(1 / 60, false);
+    assertFinitePhysics(phys);
+  }
+  assert(
+    phys.state.corkPose.pos.y >= 0.16 && phys.state.corkPose.pos.y < 0.6,
+    `Opened cork pops and settles onto tabletop (y=${phys.state.corkPose.pos.y.toFixed(3)}, x=${phys.state.corkPose.pos.x.toFixed(2)})`
+  );
+  assert(
+    Math.hypot(dropped.pos.x, dropped.pos.z) < 1.06 && dropped.pos.y >= 0.80 && dropped.pos.y < 1.20,
+    `Dropped acorn settles inside jar floor (r=${Math.hypot(dropped.pos.x, dropped.pos.z).toFixed(3)}, y=${dropped.pos.y.toFixed(3)})`
+  );
+
+  for (let i = 0; i < 40; i++) {
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  assert(phys.state.corkPose.pos.y > 2.6, `Resealing returns cork toward jar mouth (y=${phys.state.corkPose.pos.y.toFixed(2)})`);
+}
+
+// 4. PD grab controller + 300-step stress stability + Springtail startle hook
+{
+  const phys = new JarPhysics();
+  phys.beginGrab({ x: 0.2, y: 1.5, z: 0.1 });
+  for (let i = 0; i < 60; i++) {
+    phys.moveGrab({ x: 0.65, y: 1.85, z: -0.35 });
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  const grabbedDist = Math.hypot(phys.state.jarPos.x, phys.state.jarPos.z);
+  assert(grabbedDist > 0.15, `Grab drag moves jar across table (dist=${grabbedDist.toFixed(2)})`);
+  phys.endGrab();
+  for (let i = 0; i < 240; i++) {
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  assert(phys.state.jarPos.y >= 0, `Released jar rests on tabletop (y=${phys.state.jarPos.y.toFixed(3)})`);
+
+  const eco = new EcologySystem(42);
+  eco.reset(24, 6, 0.05, 4.0);
+  eco.startleSpringtails(1.0);
+  const jumping = eco.springtails.filter((s) => s.jumpHeight > 0).length;
+  assert(jumping > 0, `startleSpringtails triggers furcula hops (${jumping}/${eco.springtails.length} airborne)`);
+}
+
+print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

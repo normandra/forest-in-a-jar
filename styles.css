@@ -37,6 +37,18 @@ html, body, #app {
   touch-action: none;
 }
 
+#viewport canvas.mode-grab {
+  cursor: grab;
+}
+
+#viewport canvas.mode-grabbing {
+  cursor: grabbing;
+}
+
+#viewport canvas.mode-drop {
+  cursor: crosshair;
+}
+
 .status-overlay {
   position: fixed;
   inset: 0;

@@ -276,12 +276,15 @@ export function buildTerrainAndHardscape(scene, textures) {
     { x: -0.52, z: 0.24, rx: 0.20, ry: 0.12, rz: 0.17, ryRot: 2.1, seed: 3.7 },
     { x: 0.18, z: 0.44, rx: 0.14, ry: 0.085, rz: 0.12, ryRot: 1.1, seed: 5.4 },
   ];
+  const boulderColliders = [];
   for (const rs of rockSpecs) {
     const rock = createBoulder(rs.rx, rs.ry, rs.rz, rs.seed);
-    rock.position.set(rs.x, terrainHeight(rs.x, rs.z) + rs.ry * 0.28, rs.z);
+    const ryPos = terrainHeight(rs.x, rs.z) + rs.ry * 0.28;
+    rock.position.set(rs.x, ryPos, rs.z);
     rock.rotation.y = rs.ryRot;
     rock.rotation.z = (rng() - 0.5) * 0.18;
     group.add(rock);
+    boulderColliders.push({ x: rs.x, y: ryPos, z: rs.z, r: Math.max(rs.rx, rs.ry, rs.rz) * 0.90 });
   }
 
   // 6. Gnarled Multi-Forked Bogwood Root Sculpture + Lichen Patches
@@ -414,12 +417,29 @@ export function buildTerrainAndHardscape(scene, textures) {
   litterMesh.instanceColor.needsUpdate = true;
   group.add(litterMesh);
 
+  const woodColliders = [];
+  const sampleWoodColliders = (curve, rBase, rTip, count) => {
+    for (let i = 0; i < count; i++) {
+      const t = i / Math.max(1, count - 1);
+      const pt = curve.getPointAt(t);
+      woodColliders.push({ x: pt.x, y: pt.y, z: pt.z, r: (rBase * (1 - t) + rTip * t) * 1.08 });
+    }
+  };
+  sampleWoodColliders(mainCurve, 0.105, 0.022, 8);
+  sampleWoodColliders(forkCurveA, 0.052, 0.012, 4);
+  sampleWoodColliders(forkCurveB, 0.036, 0.010, 3);
+  sampleWoodColliders(rootToeA, 0.044, 0.016, 3);
+  sampleWoodColliders(rootToeB, 0.040, 0.015, 3);
+
   let lastCrustWet = -1;
   let lastStrataSig = -1;
   const wetColTmp = new THREE.Color();
 
   return {
     group,
+    floorMesh,
+    boulderColliders,
+    woodColliders,
     mainCurve,
     twigCurve: forkCurveA,
     strataMat,

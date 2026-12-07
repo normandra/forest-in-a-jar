@@ -37,7 +37,10 @@ export class ObservatoryHUD {
       hudDrawer: document.getElementById('hud-drawer'),
       btnToggleHud: document.getElementById('btn-toggle-hud'),
       scienceModal: document.getElementById('science-modal'),
+      physicsBadge: document.getElementById('physics-badge'),
+      interactButtons: document.getElementById('interact-buttons'),
     };
+    this.onDropObject = null;
 
     this._bindEvents();
     this.syncControlsFromState();
@@ -137,7 +140,32 @@ export class ObservatoryHUD {
       const curSpeed = this.engine.state.timeScale;
       this.engine.loadPreset(this.el.presetSelect.value);
       this.engine.setTimeScale(curSpeed);
+      this.sceneManager.resetJarPose();
       this.syncControlsFromState();
+    });
+
+    // Pointer Interaction Mode Bar (Orbit / Grab Jar / Drop Pebble)
+    if (this.el.interactButtons) {
+      this.el.interactButtons.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-interact]');
+        if (!btn) return;
+        this.setInteractMode(btn.dataset.interact);
+      });
+    }
+
+    // Jar Physics Action Buttons
+    document.getElementById('btn-tap')?.addEventListener('click', () => {
+      this.sceneManager.tapJarCenter();
+    });
+    document.getElementById('btn-shake')?.addEventListener('click', () => {
+      this.sceneManager.shakeJar();
+    });
+    document.getElementById('btn-drop-pebble')?.addEventListener('click', () => {
+      if (this.onDropObject) this.onDropObject();
+      else this.sceneManager.dropPebble('random');
+    });
+    document.getElementById('btn-center-jar')?.addEventListener('click', () => {
+      this.sceneManager.resetJarPose();
     });
 
     // Environment Sliders
@@ -167,6 +195,26 @@ export class ObservatoryHUD {
       this.activeTab = btn.dataset.tab;
       this.drawChart();
     });
+  }
+
+  setInteractMode(mode) {
+    this.sceneManager.setInteractMode(mode);
+    if (!this.el.interactButtons) return;
+    this.el.interactButtons.querySelectorAll('button[data-interact]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.interact === mode);
+    });
+  }
+
+  setPhysicsBadge(info) {
+    if (!this.el.physicsBadge || !info) return;
+    if (info.backend === 'rapier-wasm') {
+      const ver = info.version ? ` v${info.version}` : '';
+      this.el.physicsBadge.textContent = `Rapier3D${ver}`;
+      this.el.physicsBadge.classList.remove('muted');
+    } else {
+      this.el.physicsBadge.textContent = 'Fallback 3D';
+      this.el.physicsBadge.classList.add('muted');
+    }
   }
 
   syncControlsFromState() {

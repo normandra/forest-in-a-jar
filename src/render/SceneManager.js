@@ -7,6 +7,8 @@ import { buildTerrainAndHardscape } from './terrainAndHardscape.js';
 import { buildFlora } from './flora.js';
 import { buildMicrofauna } from './microfauna.js';
 import { buildJarAndCondensation } from './jarAndCondensation.js';
+import { JarInteraction } from './JarInteraction.js';
+import { JarPhysics } from '../sim/JarPhysics.js';
 
 export const CAMERA_PRESETS = {
   hero: {
@@ -92,19 +94,72 @@ export class SceneManager {
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minPolarAngle = 0.15;
 
-    // 3. Build Subsystems
+    // 3. Build Movable Jar Assembly + World Environment
     this.textures = createProceduralTextures();
     this.env = buildIndoorEnvironment(this.renderer, this.scene, this.textures, { isMobile: this.isMobile });
-    this.hardscape = buildTerrainAndHardscape(this.scene, this.textures);
-    this.flora = buildFlora(this.scene, this.textures, this.hardscape);
-    this.microfauna = buildMicrofauna(this.scene, this.flora.mossSurfaceY);
-    this.jar = buildJarAndCondensation(this.scene, this.textures, { isMobile: this.isMobile });
+
+    this.jarAssembly = new THREE.Group();
+    this.scene.add(this.jarAssembly);
+
+    this.hardscape = buildTerrainAndHardscape(this.jarAssembly, this.textures);
+    this.flora = buildFlora(this.jarAssembly, this.textures, this.hardscape);
+    this.microfauna = buildMicrofauna(this.jarAssembly, this.flora.mossSurfaceY);
+    this.jar = buildJarAndCondensation(this.jarAssembly, this.textures, {
+      isMobile: this.isMobile,
+      corkParent: this.scene,
+    });
+
+    // Reparent interior mist motes & spray particles so they move/tilt with the jar
+    this.jarAssembly.add(this.env.motes);
 
     // Transparent layer renderOrder: jar glass -> inner mist -> droplets -> exterior sunbeam -> mist burst
     this.env.beamMesh.renderOrder = 6;
     this.env.motes.renderOrder = 7;
 
-    // 4. Mist Spray Burst Particle System
+    // 4. Instanced Dynamic Loose Interior Pebbles / Acorns / Bark Chips
+    this.maxPebbles = this.isMobile ? 40 : 64;
+    const pebbleGeo = new THREE.IcosahedronGeometry(1, 1);
+    const pebbleMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.04,
+    });
+    this.pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, this.maxPebbles);
+    this.pebbleMesh.castShadow = true;
+    this.pebbleMesh.receiveShadow = true;
+    this.jarAssembly.add(this.pebbleMesh);
+    this._pDummy = new THREE.Object3D();
+    this._pColor = new THREE.Color();
+
+    // 5. Dual-World Rapier3D Physics & Pointer Interaction
+    this.physics = new JarPhysics({
+      terrainGeo: this.hardscape.floorMesh.geometry,
+      boulderColliders: this.hardscape.boulderColliders,
+      woodColliders: this.hardscape.woodColliders,
+      isMobile: this.isMobile,
+    });
+    this._hooks = {};
+    this.interaction = new JarInteraction({
+      domElement: this.renderer.domElement,
+      camera: this.camera,
+      scene: this.scene,
+      controls: this.controls,
+      jarAssembly: this.jarAssembly,
+      jar: this.jar,
+      physics: this.physics,
+      callbacks: {
+        onToggleLid: () => this._hooks.onToggleLid?.(),
+        onTapGlass: (pt, normal) => {
+          this.physics.tapJar(pt, normal);
+          this._hooks.onStartle?.(0.85);
+        },
+        onDropObject: () => {
+          this._hooks.onDropObject?.();
+        },
+      },
+    });
+
+    // 6. Mist Spray Burst Particle System
     this.mistBurstCount = 120;
     this.mistPos = new Float32Array(this.mistBurstCount * 3);
     this.mistVel = new Float32Array(this.mistBurstCount * 3);
@@ -122,7 +177,7 @@ export class SceneManager {
     this.mistPoints = new THREE.Points(mistGeo, this.mistMat);
     this.mistPoints.visible = false;
     this.mistPoints.renderOrder = 8;
-    this.scene.add(this.mistPoints);
+    this.jarAssembly.add(this.mistPoints);
     this.mistTimer = 0;
 
     this._camAnim = null;
@@ -149,6 +204,74 @@ export class SceneManager {
       textures: info.memory.textures,
       isMobile: this.isMobile,
     };
+  }
+
+  setInteractionHooks(hooks) {
+    this._hooks = hooks || {};
+  }
+
+  async initPhysics() {
+    await this.physics.init();
+    this._syncPebbleInstances();
+    return this.physics.getDebugInfo();
+  }
+
+  setInteractMode(mode) {
+    this.interaction.setMode(mode);
+  }
+
+  tapJarCenter() {
+    const worldPt = new THREE.Vector3(1.06, 1.65, 0.25);
+    this.jarAssembly.localToWorld(worldPt);
+    const normal = new THREE.Vector3(0.96, 0.1, 0.24).normalize();
+    this.interaction.spawnRipple(worldPt, normal);
+    this.physics.tapJar(worldPt, normal);
+    this._hooks.onStartle?.(0.85);
+  }
+
+  shakeJar() {
+    this.physics.shakeJar();
+    this._hooks.onStartle?.(1.0);
+  }
+
+  dropPebble(kind = 'random') {
+    const p = this.physics.dropObject(kind);
+    this._syncPebbleInstances();
+    return p;
+  }
+
+  resetJarPose() {
+    this.physics.resetJarPose();
+    this.jarAssembly.position.set(0, 0, 0);
+    this.jarAssembly.quaternion.set(0, 0, 0, 1);
+  }
+
+  _syncPebbleInstances() {
+    const pebbles = this.physics.pebbles;
+    const count = Math.min(this.maxPebbles, pebbles.length);
+    this.pebbleMesh.count = count;
+    const d = this._pDummy;
+    const c = this._pColor;
+    for (let i = 0; i < count; i++) {
+      const p = pebbles[i];
+      d.position.set(p.pos.x, p.pos.y, p.pos.z);
+      d.quaternion.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w);
+      if (p.kind === 'bark') {
+        d.scale.set(p.radius * 1.15, p.radius * 0.48, p.radius * 0.85);
+        c.setHSL(0.068 + p.hueShift * 0.025, 0.36, 0.20 + p.hueShift * 0.08);
+      } else if (p.kind === 'acorn') {
+        d.scale.set(p.radius * 0.72, p.radius * 1.12, p.radius * 0.72);
+        c.setHSL(0.085 + p.hueShift * 0.02, 0.48, 0.24 + p.hueShift * 0.10);
+      } else {
+        d.scale.set(p.radius * 1.04, p.radius * 0.76, p.radius * 0.94);
+        c.setHSL(0.08 + p.hueShift * 0.04, 0.14 + p.hueShift * 0.10, 0.34 + p.hueShift * 0.16);
+      }
+      d.updateMatrix();
+      this.pebbleMesh.setMatrixAt(i, d.matrix);
+      this.pebbleMesh.setColorAt(i, c);
+    }
+    this.pebbleMesh.instanceMatrix.needsUpdate = true;
+    if (this.pebbleMesh.instanceColor) this.pebbleMesh.instanceColor.needsUpdate = true;
   }
 
   setCameraPreset(presetId) {
@@ -204,11 +327,25 @@ export class SceneManager {
     this.controls.update();
 
     const t0 = performance.now();
+    const physState = this.physics.step(dtReal, simState.sealed);
+    this.jarAssembly.position.set(physState.jarPos.x, physState.jarPos.y, physState.jarPos.z);
+    this.jarAssembly.quaternion.set(
+      physState.jarQuat.x,
+      physState.jarQuat.y,
+      physState.jarQuat.z,
+      physState.jarQuat.w
+    );
+    this._syncPebbleInstances();
+    if (physState.pendingStartle > 0.05) {
+      engine.ecology.startleSpringtails(physState.pendingStartle);
+    }
+
     this.env.update(simState, dtReal);
     this.hardscape.update(simState);
-    this.flora.update(simState, this.env.sunLight.position, elapsedReal, engine.ecology);
+    this.flora.update(simState, this.env.sunLight.position, elapsedReal, engine.ecology, physState, dtReal);
     this.microfauna.update(engine.ecology, elapsedReal);
-    this.jar.update(simState, dtReal, this.env.sunLight.position);
+    this.jar.update(simState, dtReal, this.env.sunLight.position, physState);
+    this.interaction.update(dtReal);
 
     if (this.mistTimer > 0) {
       this.mistTimer = Math.max(0, this.mistTimer - dtReal);
@@ -240,6 +377,7 @@ export class SceneManager {
 
   dispose() {
     window.removeEventListener('resize', this._onResize);
+    this.interaction.dispose();
     this.renderer.dispose();
   }
 }

@@ -176,6 +176,21 @@ export class EcologySystem {
   }
 
   /**
+   * Startles Collembola springtails into furcula hops when the jar receives a physical tap or shake.
+   */
+  startleSpringtails(intensity = 1.0) {
+    const frac = Math.max(0.2, Math.min(0.9, 0.35 + intensity * 0.5));
+    const amp = Math.max(0.3, Math.min(1.6, intensity));
+    for (let i = 0; i < this.springtails.length; i++) {
+      if (this.rng() > frac) continue;
+      const a = this.springtails[i];
+      a.jumpVel = Math.max(a.jumpVel, 0.12 + this.rng() * 0.14 * amp);
+      a.jumpHeight = Math.max(a.jumpHeight, 0.004 + this.rng() * 0.012 * amp);
+      a.heading += (this.rng() - 0.5) * 2.4;
+    }
+  }
+
+  /**
    * Advances spatial movement, chemotaxis, grazing, fragmentation, respiration,
    * reproduction, and mortality over dtSec.
    */

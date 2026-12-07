@@ -11,20 +11,23 @@
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/",
+        "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs",
         "./src/sim/constants.js": "./src/sim/constants.js?v=6",
         "./src/sim/thermodynamics.js": "./src/sim/thermodynamics.js?v=6",
         "./src/sim/hydrology.js": "./src/sim/hydrology.js?v=6",
         "./src/sim/biogeochemistry.js": "./src/sim/biogeochemistry.js?v=6",
-        "./src/sim/ecology.js": "./src/sim/ecology.js?v=6",
+        "./src/sim/ecology.js": "./src/sim/ecology.js?v=11",
         "./src/sim/EcosystemEngine.js": "./src/sim/EcosystemEngine.js?v=7",
+        "./src/sim/JarPhysics.js": "./src/sim/JarPhysics.js?v=12",
         "./src/render/textures.js": "./src/render/textures.js?v=10",
         "./src/render/environment.js": "./src/render/environment.js?v=10",
-        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=10",
-        "./src/render/flora.js": "./src/render/flora.js?v=10",
+        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=11",
+        "./src/render/flora.js": "./src/render/flora.js?v=11",
         "./src/render/microfauna.js": "./src/render/microfauna.js?v=10",
-        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=10",
-        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=10",
-        "./src/ui/HUD.js": "./src/ui/HUD.js?v=6"
+        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=11",
+        "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=11",
+        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=11",
+        "./src/ui/HUD.js": "./src/ui/HUD.js?v=11"
       }
     }
   </script>
@@ -71,6 +74,12 @@
         <button class="cam-btn active" data-glass="condensation">Dew Physics</button>
         <button class="cam-btn" data-glass="crystal">Crystal Clear</button>
         <button class="cam-btn" data-glass="hidden">Cutaway</button>
+      </div>
+      <div class="cam-divider"></div>
+      <div class="cam-group" id="interact-buttons" title="Pointer Interaction Mode (Hold Shift in Orbit to Grab Jar)">
+        <button class="cam-btn active" data-interact="orbit">Orbit</button>
+        <button class="cam-btn" data-interact="grab">Grab Jar</button>
+        <button class="cam-btn" data-interact="drop">Drop Pebble</button>
       </div>
     </nav>
 
@@ -163,6 +172,20 @@
           </div>
         </div>
       </section>
+
+      <!-- Interactive 3D Rigid-Body Physics -->
+      <section class="card">
+        <div class="card-head">
+          <span>Jar Physics</span>
+          <span class="mono muted" id="physics-badge">Loading WASM…</span>
+        </div>
+        <div class="action-grid">
+          <button class="act-btn" id="btn-tap" title="Tap the borosilicate jar wall">Tap Glass</button>
+          <button class="act-btn primary" id="btn-shake" title="Shake jar and disturb droplets, foliage & pebbles">Shake Jar</button>
+          <button class="act-btn" id="btn-drop-pebble" title="Drop a loose river pebble/acorn through the neck">Drop Pebble</button>
+          <button class="act-btn" id="btn-center-jar" title="Re-center jar upright on coaster">Center Jar</button>
+        </div>
+      </section>
     </aside>
 
     <!-- Science & Mathematical Model Modal -->
@@ -179,12 +202,13 @@
             <li><strong>Thermodynamics &amp; Dew Condensation:</strong> Solves coupled <code>T_air</code>, <code>T_soil</code>, <code>T_leaf</code>, and directional <code>T_glass_sun</code> / <code>T_glass_shade</code>. When wall temperature drops below the Magnus–Tetens dew point, vapor condenses onto glass; a live 2D fluid-droplet simulator coalesces beads (<code>r_new = √(r₁² + r₂²)</code>) and slides gravity trails that wipe clear streaks.</li>
             <li><strong>Plant Physiology (Farquhar FvCB + Medlyn):</strong> C₃ assimilation <code>A = min(W_c, W_j, W_p) − R_d</code> with Arrhenius thermal kinetics, Medlyn optimal stomatal conductance <code>g_s</code>, water-stress factor <code>β(ψ)</code> driving <em>Fittonia</em> leaf turgor, and backlit Subsurface Scattering (SSS) foliage shading.</li>
             <li><strong>Biogeochemistry &amp; Clean-Up Crew ABM:</strong> Closed-loop stoichiometric C / O₂ / N cycling (mineralization → nitrification <code>NH₄⁺ → NO₃⁻</code>) paired with autonomous chemotactic <em>Collembola</em> (springtails grazing mold blooms) and <em>Trichorhina tomentosa</em> (dwarf white isopods fragmenting leaf litter into frass).</li>
+            <li><strong>3D Rigid-Body Physics (Rapier3D WASM):</strong> Dual non-inertial <code>worldExternal</code> / <code>worldInternal</code> WebAssembly solver simulates the bottom-weighted glass jar on the walnut tabletop, dynamic cork stopper pop-out &amp; bounce, exact <code>terrainHeight</code> trimesh + boulder/bogwood collisions, sloshing perched water, condensation droplet slip, and springtail startle jumps.</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=10"></script>
+  <script type="module" src="./src/main.js?v=12"></script>
 </body>
 </html>

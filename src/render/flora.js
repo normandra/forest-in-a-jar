@@ -54,10 +54,10 @@ function createSubsurfaceFoliageMaterial(options, sharedUniforms) {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
-      vec3 viewDirW = normalize(vViewPosition);
-      vec3 lightDirV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
-      vec3 backScatterVec = normalize(lightDirV + normal * 0.42);
-      float sssDot = pow(clamp(dot(viewDirW, -backScatterVec), 0.0, 1.0), 2.4);
+      vec3 viewDirW = normalize(vViewPosition + vec3(1e-5));
+      vec3 lightDirV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz + vec3(1e-5));
+      vec3 backScatterVec = normalize(lightDirV + normal * 0.42 + vec3(1e-5));
+      float sssDot = pow(max(0.0001, clamp(dot(viewDirW, -backScatterVec), 0.0, 1.0)), 2.4);
       float wrapDiff = clamp(dot(normal, lightDirV) * 0.5 + 0.5, 0.0, 1.0);
       outgoingLight += diffuseColor.rgb * uSssColor * (sssDot * 0.85 + wrapDiff * 0.14) * uSssStrength;
       #include <opaque_fragment>

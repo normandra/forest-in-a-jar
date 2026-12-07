@@ -3,20 +3,58 @@ import { SceneManager } from './render/SceneManager.js';
 import { ObservatoryHUD } from './ui/HUD.js';
 
 const viewportEl = document.getElementById('viewport');
+const statusOverlay = document.getElementById('status-overlay');
+const statusDetail = document.getElementById('status-detail');
 
-const engine = new EcosystemEngine('balanced');
-const sceneManager = new SceneManager(viewportEl);
-const hud = new ObservatoryHUD(engine, sceneManager);
+function showStatusError(msg) {
+  if (!statusOverlay) return;
+  statusOverlay.classList.remove('hidden');
+  statusOverlay.classList.add('error');
+  const titleEl = statusOverlay.querySelector('.status-title');
+  if (titleEl) titleEl.textContent = '3D Renderer Notice';
+  if (statusDetail) statusDetail.textContent = msg;
+}
 
-// Expose for live scientific inspection & browser verification
-window.__SIM__ = {
-  engine,
-  sceneManager,
-  hud,
-};
+function hideStatusOverlay() {
+  if (!statusOverlay) return;
+  statusOverlay.classList.add('hidden');
+  statusOverlay.classList.remove('error');
+}
+
+window.addEventListener('error', (e) => {
+  if (e?.message) showStatusError(e.message);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const reason = e?.reason?.message || String(e?.reason || 'Module load failure');
+  showStatusError(reason);
+});
+
+let engine = null;
+let sceneManager = null;
+let hud = null;
+
+try {
+  engine = new EcosystemEngine('balanced');
+  sceneManager = new SceneManager(viewportEl, (lostMsg) => {
+    if (lostMsg) showStatusError(lostMsg);
+    else hideStatusOverlay();
+  });
+  hud = new ObservatoryHUD(engine, sceneManager);
+
+  // Expose for live scientific inspection & browser verification
+  window.__SIM__ = {
+    engine,
+    sceneManager,
+    hud,
+  };
+} catch (err) {
+  showStatusError(`WebGL initialization failed: ${err?.message || err}`);
+  throw err;
+}
 
 let lastTimeMs = performance.now();
 let elapsedRealSec = 0;
+let firstFrameRendered = false;
 
 function animate(nowMs) {
   requestAnimationFrame(animate);
@@ -24,9 +62,17 @@ function animate(nowMs) {
   lastTimeMs = nowMs;
   elapsedRealSec += dtReal;
 
-  engine.step(dtReal);
-  sceneManager.render(engine, dtReal, elapsedRealSec);
-  hud.update(dtReal);
+  try {
+    engine.step(dtReal);
+    sceneManager.render(engine, dtReal, elapsedRealSec);
+    hud.update(dtReal);
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      hideStatusOverlay();
+    }
+  } catch (err) {
+    showStatusError(`Render loop error: ${err?.message || err}`);
+  }
 }
 
 requestAnimationFrame(animate);

@@ -4,7 +4,8 @@ import * as THREE from 'three';
  * Creates a custom sunlit-window studio room scene and bakes it via PMREMGenerator
  * so borosilicate glass reflections and wet moss/leaf specular highlights look photo-realistic.
  */
-export function buildIndoorEnvironment(renderer, scene, textures) {
+export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
+  const isMobile = Boolean(opts.isMobile);
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -87,7 +88,8 @@ export function buildIndoorEnvironment(renderer, scene, textures) {
   const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.8);
   sunLight.position.set(4.5, 6.0, 3.8);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  const shadowSize = isMobile ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   sunLight.shadow.camera.near = 0.5;
   sunLight.shadow.camera.far = 16;
   sunLight.shadow.camera.left = -2.2;
@@ -143,7 +145,7 @@ export function buildIndoorEnvironment(renderer, scene, textures) {
       varying vec3 vViewDir;
       varying vec2 vUv;
       void main() {
-        float edgeFade = pow(abs(dot(vNormalW, vViewDir)), 1.7);
+        float edgeFade = pow(max(0.0001, abs(dot(vNormalW, vViewDir))), 1.7);
         float verticalFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
         gl_FragColor = vec4(uColor, uOpacity * edgeFade * verticalFade);
       }

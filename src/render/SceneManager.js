@@ -41,30 +41,47 @@ export const CAMERA_PRESETS = {
 };
 
 export class SceneManager {
-  constructor(container) {
+  constructor(container, onContextLost = null) {
     this.container = container;
+    this.onContextLost = onContextLost;
 
-    // 1. WebGL2 Renderer
+    const ua = navigator.userAgent || '';
+    this.isMobile =
+      /Mobi|Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua);
+
+    const width = Math.max(1, container.clientWidth || window.innerWidth);
+    const height = Math.max(1, container.clientHeight || window.innerHeight);
+
+    // 1. WebGL2 Renderer (conservative mobile DPR & transmission resolution so mobile VRAM never overflows)
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
-      powerPreference: 'high-performance',
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
+    this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.transmissionResolutionScale = this.isMobile ? 0.5 : 1.0;
     container.appendChild(this.renderer.domElement);
 
-    // 2. Scene & Camera
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (this.onContextLost) this.onContextLost('WebGL graphics context lost. Reload or reduce browser tabs.');
+    }, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      if (this.onContextLost) this.onContextLost(null);
+    }, false);
+
+    // 2. Scene & Camera (responsive portrait FOV so full jar fits vertical phone viewports)
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(
-      40,
-      container.clientWidth / container.clientHeight,
-      0.05,
-      60
-    );
+    const aspect = width / height;
+    const fov = aspect < 0.85 ? Math.min(58, 40 * Math.pow(0.85 / Math.max(0.35, aspect), 0.45)) : 40;
+    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.05, 60);
     this.camera.position.set(...CAMERA_PRESETS.hero.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -78,11 +95,11 @@ export class SceneManager {
 
     // 3. Build Subsystems
     this.textures = createProceduralTextures();
-    this.env = buildIndoorEnvironment(this.renderer, this.scene, this.textures);
+    this.env = buildIndoorEnvironment(this.renderer, this.scene, this.textures, { isMobile: this.isMobile });
     this.hardscape = buildTerrainAndHardscape(this.scene, this.textures);
     this.flora = buildFlora(this.scene, this.textures, this.hardscape);
     this.microfauna = buildMicrofauna(this.scene, this.flora.mossSurfaceY);
-    this.jar = buildJarAndCondensation(this.scene, this.textures);
+    this.jar = buildJarAndCondensation(this.scene, this.textures, { isMobile: this.isMobile });
 
     // Ensure sunbeam & mist motes render smoothly
     this.env.beamMesh.renderOrder = 3;
@@ -108,23 +125,32 @@ export class SceneManager {
     this.scene.add(this.mistPoints);
     this.mistTimer = 0;
 
-    // 5. Post-Processing Pipeline (HalfFloat MSAA RenderTarget -> RenderPass -> Subtle Bloom -> OutputPass)
-    const width = container.clientWidth;
-    const height = container.clientHeight;
-    const rt = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.HalfFloatType,
-      samples: 4,
-    });
-    this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.16, // subtle specular droplet & sun-rim bloom
-      0.38,
-      0.92
-    );
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    // 5. Post-Processing Pipeline
+    // Bypass EffectComposer on mobile and when float color buffer extensions are absent,
+    // avoiding multisampled HalfFloat framebuffer completeness failures on iOS/Android WebGL2.
+    this.composer = null;
+    this.bloomPass = null;
+    const gl = this.renderer.getContext();
+    const supportsFloatColor =
+      Boolean(gl.getExtension('EXT_color_buffer_half_float')) ||
+      Boolean(gl.getExtension('EXT_color_buffer_float'));
+
+    if (!this.isMobile && supportsFloatColor) {
+      const rt = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.HalfFloatType,
+        samples: isSafari ? 0 : 4,
+      });
+      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.16, // subtle specular droplet & sun-rim bloom
+        0.38,
+        0.92
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    }
 
     // Camera transition state
     this._camAnim = null;
@@ -164,14 +190,19 @@ export class SceneManager {
   }
 
   resize() {
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
-    if (w <= 0 || h <= 0) return;
-    this.camera.aspect = w / h;
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = aspect < 0.85 ? Math.min(58, 40 * Math.pow(0.85 / Math.max(0.35, aspect), 0.45)) : 40;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(w, h);
+    }
   }
 
   render(engine, dtReal, elapsedReal) {
@@ -212,7 +243,17 @@ export class SceneManager {
       if (this.mistTimer <= 0) this.mistPoints.visible = false;
     }
 
-    this.composer.render();
+    if (this.composer) {
+      try {
+        this.composer.render();
+      } catch (_err) {
+        this.composer = null;
+        this.bloomPass = null;
+        this.renderer.render(this.scene, this.camera);
+      }
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   dispose() {

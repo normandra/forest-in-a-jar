@@ -8,11 +8,12 @@ import * as THREE from 'three';
  * - Generates live tangent-space normalMap and roughnessMap CanvasTextures for MeshPhysicalMaterial
  */
 class CondensationSimulator {
-  constructor() {
-    this.texW = 512;
-    this.texH = 256;
-    this.fogW = 128;
-    this.fogH = 64;
+  constructor(isMobile = false) {
+    this.isMobile = isMobile;
+    this.texW = isMobile ? 256 : 512;
+    this.texH = isMobile ? 128 : 256;
+    this.fogW = isMobile ? 64 : 128;
+    this.fogH = isMobile ? 32 : 64;
     this.fog = new Float32Array(this.fogW * this.fogH);
 
     // Normal & roughness canvas targets
@@ -181,7 +182,8 @@ class CondensationSimulator {
     }
 
     this._renderAccum += dt;
-    if (this._renderAccum >= 0.05) {
+    const uploadInterval = this.isMobile ? 0.085 : 0.05;
+    if (this._renderAccum >= uploadInterval) {
       this._renderAccum = 0;
       this.paintTextures();
     }
@@ -238,11 +240,11 @@ class CondensationSimulator {
   }
 }
 
-export function buildJarAndCondensation(scene, textures) {
+export function buildJarAndCondensation(scene, textures, opts = {}) {
   const group = new THREE.Group();
   scene.add(group);
 
-  const condensationSim = new CondensationSimulator();
+  const condensationSim = new CondensationSimulator(Boolean(opts.isMobile));
 
   // 1. Lathed Borosilicate Apothecary Bell Jar (outer radius 1.12, height 2.86)
   // UV v runs bottom (0) -> top (1), flip in simulator orientation nicely

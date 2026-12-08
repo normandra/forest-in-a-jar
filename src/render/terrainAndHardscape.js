@@ -35,6 +35,108 @@ function createSmoothClodGeo(radius = 1, wSegs = 10, hSegs = 7, amp = 0.20, seed
   return geo;
 }
 
+function makeClusterSpecs(count, rMin, rMax, spread, seed = 1.0) {
+  const rng = createRng(Math.round(seed * 9973) + 131);
+  const specs = [];
+  const golden = 2.399963229728653;
+  for (let k = 0; k < count; k++) {
+    const yN = count > 1 ? 1 - (2 * (k + 0.5)) / count : 0;
+    const radRing = Math.sqrt(Math.max(0, 1 - yN * yN));
+    const ang = k * golden + rng() * 0.65;
+    const dist = spread * (0.55 + rng() * 0.45);
+    const rBase = rMin + rng() * (rMax - rMin);
+    specs.push({
+      ox: Math.cos(ang) * radRing * dist,
+      oy: yN * dist * 0.85,
+      oz: Math.sin(ang) * radRing * dist,
+      rx: rBase * (0.85 + rng() * 0.32),
+      ry: rBase * (0.78 + rng() * 0.30),
+      rz: rBase * (0.85 + rng() * 0.32),
+    });
+  }
+  return specs;
+}
+
+function createClusteredGranuleGeo(subSpecs, wSegs = 5, hSegs = 4, deformAmp = 0.22, seed = 1.3) {
+  const parts = [];
+  let totalVerts = 0;
+  let totalIdx = 0;
+
+  for (let s = 0; s < subSpecs.length; s++) {
+    const sp = subSpecs[s];
+    const g = new THREE.SphereGeometry(1, wSegs, hSegs);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      const n =
+        1.0 +
+        deformAmp * Math.sin(vx * 3.9 + seed + s * 1.7) * Math.cos(vy * 3.7 - seed * 0.6) +
+        deformAmp * 0.45 * Math.cos((vy + vz) * 5.6 + s * 2.1);
+      p.setXYZ(
+        i,
+        sp.ox + vx * sp.rx * n,
+        sp.oy + vy * sp.ry * n,
+        sp.oz + vz * sp.rz * n
+      );
+    }
+    g.computeVertexNormals();
+    totalVerts += p.count;
+    totalIdx += g.index.count;
+    parts.push(g);
+  }
+
+  const posArr = new Float32Array(totalVerts * 3);
+  const normArr = new Float32Array(totalVerts * 3);
+  const uvArr = new Float32Array(totalVerts * 2);
+  const colArr = new Float32Array(totalVerts * 3);
+  const idxArr = new Uint16Array(totalIdx);
+
+  let maxR = 0.01;
+  for (const g of parts) {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const d = Math.hypot(p.getX(i), p.getY(i), p.getZ(i));
+      if (d > maxR) maxR = d;
+    }
+  }
+
+  let vOff = 0;
+  let iOff = 0;
+  for (const g of parts) {
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    const u = g.attributes.uv;
+    const ix = g.index;
+    posArr.set(p.array, vOff * 3);
+    normArr.set(n.array, vOff * 3);
+    uvArr.set(u.array, vOff * 2);
+    for (let i = 0; i < p.count; i++) {
+      const d = Math.hypot(p.getX(i), p.getY(i), p.getZ(i));
+      const ao = Math.min(1.0, Math.max(0.32, 0.32 + 0.68 * (d / maxR)));
+      const vi = (vOff + i) * 3;
+      colArr[vi] = ao;
+      colArr[vi + 1] = ao;
+      colArr[vi + 2] = ao;
+    }
+    for (let k = 0; k < ix.count; k++) {
+      idxArr[iOff + k] = ix.getX(k) + vOff;
+    }
+    vOff += p.count;
+    iOff += ix.count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  merged.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  merged.setIndex(new THREE.BufferAttribute(idxArr, 1));
+  return merged;
+}
+
 /**
  * Builds world-space live granular InstancedMeshes (LECA, charcoal, humus, pebbles/litter,
  * falling water drops, damp wood stains) driven 100% by GranularWorld, plus fallback procedural
@@ -51,11 +153,13 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const capChar = Math.ceil(maxTotal * 0.20);
   const capHumus = Math.ceil(maxTotal * 0.60);
   const capPebble = 260;
+  const capFleck = isMobile ? 450 : 1200;
 
-  // 1. Live LECA Expanded Clay Drainage Pebbles
-  const lecaGeo = createSmoothClodGeo(1, 10, 7, 0.14, 2.1);
+  // 1. Live LECA / Fine Drainage Gravel Clusters (3 smaller pebbles per physics grain)
+  const lecaGeo = createClusteredGranuleGeo(makeClusterSpecs(3, 0.44, 0.54, 0.48, 2.1), 6, 5, 0.14, 2.1);
   const lecaMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    vertexColors: true,
     normalMap: textures.floorNormal,
     normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 0.84,
@@ -67,10 +171,11 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   lecaInst.frustumCulled = false;
   group.add(lecaInst);
 
-  // 2. Live Angular Charcoal Chips
-  const charGeo = createSmoothClodGeo(1, 7, 5, 0.28, 5.4);
+  // 2. Live Crushed Activated Charcoal Clusters (4 small angular chips per physics grain)
+  const charGeo = createClusteredGranuleGeo(makeClusterSpecs(4, 0.34, 0.48, 0.50, 5.4), 5, 3, 0.34, 5.4);
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    vertexColors: true,
     roughness: 0.96,
     metalness: 0.03,
   });
@@ -80,13 +185,20 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   charInst.frustumCulled = false;
   group.add(charInst);
 
-  // 3. Live Crumbly Humus Clods (smooth indexed organic lumps + normalMap -> dense dark organic earth)
-  const humusGeo = createSmoothClodGeo(1, 10, 7, 0.22, 3.7);
+  // 3. Live Fine Organic Humus Crumb Clusters (5 mobile / 8 desktop millimeter crumbs with baked crevice AO)
+  const humusGeo = createClusteredGranuleGeo(
+    makeClusterSpecs(isMobile ? 5 : 8, 0.36, 0.52, 0.56, 3.7),
+    5,
+    4,
+    0.24,
+    3.7
+  );
   const humusMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    vertexColors: true,
     map: textures.floorMap,
     normalMap: textures.floorNormal,
-    normalScale: new THREE.Vector2(1.45, 1.45),
+    normalScale: new THREE.Vector2(1.75, 1.75),
     roughness: 0.96,
     metalness: 0.01,
     envMapIntensity: 0.36,
@@ -97,11 +209,26 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   humusInst.frustumCulled = false;
   group.add(humusInst);
 
-  // 4. Live Surface Stones, Bark Chips & Acorns/Litter
-  const pebbleGeo = createSmoothClodGeo(1, 9, 6, 0.14, 7.1);
+  // 3B. Live Millimeter Quartz Sand / Peat / Perlite Micro-Specks bound 1:1 to live humus grains
+  const fleckGeo = new THREE.IcosahedronGeometry(1, 0);
+  const fleckMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const microFleckInst = new THREE.InstancedMesh(fleckGeo, fleckMat, capFleck);
+  microFleckInst.castShadow = false;
+  microFleckInst.receiveShadow = true;
+  microFleckInst.frustumCulled = false;
+  microFleckInst.count = 0;
+  group.add(microFleckInst);
+
+  // 4. Live Surface Stones, Bark Chips & Acorns/Litter (rough angular gravel & bark, zero smooth eggs)
+  const pebbleGeo = createClusteredGranuleGeo(makeClusterSpecs(2, 0.36, 0.48, 0.32, 7.1), 5, 3, 0.28, 7.1);
   const pebbleMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.78,
+    vertexColors: true,
+    roughness: 0.84,
     metalness: 0.04,
   });
   const pebbleInst = new THREE.InstancedMesh(pebbleGeo, pebbleMat, capPebble);
@@ -272,6 +399,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
 
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
+  const fleckOff = new THREE.Vector3();
 
   return {
     group,
@@ -296,6 +424,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       let cC = 0;
       let cH = 0;
       let cP = 0;
+      let cF = 0;
 
       for (let i = 0; i < granular.maxGrains; i++) {
         if (!granular.active[i]) continue;
@@ -308,18 +437,18 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         dummy.rotation.set(granular.rotX[i], granular.rotY[i], granular.rotZ[i]);
 
         if (k === GRAIN_LECA && cL < capLeca) {
-          dummy.scale.set(r * 1.18, r * 1.02, r * 1.12);
+          dummy.scale.set(r * 1.24, r * 1.06, r * 1.18);
           dummy.updateMatrix();
           lecaInst.setMatrixAt(cL, dummy.matrix);
           const waterGlow = granular.py[i] < 0.19 && granular.insideJar[i] ? 0.70 : 1.0;
-          cTmp.setHSL(0.032 + hue * 0.026, 0.50 + hue * 0.16, (0.042 + hue * 0.040) * waterGlow);
+          cTmp.setHSL(0.032 + hue * 0.032, 0.42 + hue * 0.16, (0.040 + hue * 0.038) * waterGlow);
           lecaInst.setColorAt(cL, cTmp);
           cL++;
         } else if (k === GRAIN_CHARCOAL && cC < capChar) {
-          dummy.scale.set(r * 1.28, r * 0.88, r * 1.18);
+          dummy.scale.set(r * 1.28, r * 0.96, r * 1.22);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
-          cTmp.setHSL(0.60, 0.04, 0.007 + hue * 0.011);
+          cTmp.setHSL(0.60, 0.04, 0.006 + hue * 0.009);
           charInst.setColorAt(cC, cTmp);
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {
@@ -327,33 +456,61 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
             ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.36) * 0.55))
             : 0.92;
           if (sk === 2) {
-            // Subtle warm mineral sand/peat fleck (small, no bright egg marbles!)
-            dummy.scale.set(r * 0.30, r * 0.28, r * 0.30);
-            cTmp.setHSL(0.08, 0.18, 0.08 + hue * 0.05);
+            dummy.scale.set(r * 1.38, r * 1.12, r * 1.32);
+            cTmp.setHSL(0.072 + hue * 0.02, 0.34, (0.038 + hue * 0.024) * wetDark * depthFactor);
           } else if (sk === 1) {
-            // Crumbly organic bark fragment
-            dummy.scale.set(r * 1.56, r * 0.72, r * 1.30);
-            cTmp.setHSL(0.065 + hue * 0.02, 0.42, (0.045 + hue * 0.030) * wetDark * depthFactor);
+            dummy.scale.set(r * 1.54, r * 0.96, r * 1.36);
+            cTmp.setHSL(0.065 + hue * 0.02, 0.42, (0.038 + hue * 0.026) * wetDark * depthFactor);
           } else {
-            // Rich cohesive dark humus clod (generous overlap hides gaps!)
-            dummy.scale.set(r * 1.55, r * 1.24, r * 1.44);
-            cTmp.setHSL(0.068 + hue * 0.022, 0.38 + hue * 0.12, (0.028 + hue * 0.028) * wetDark * depthFactor);
+            dummy.scale.set(r * 1.48, r * 1.28, r * 1.42);
+            cTmp.setHSL(0.068 + hue * 0.022, 0.38 + hue * 0.12, (0.024 + hue * 0.024) * wetDark * depthFactor);
           }
           dummy.updateMatrix();
           humusInst.setMatrixAt(cH, dummy.matrix);
           humusInst.setColorAt(cH, cTmp);
           cH++;
+
+          if ((i & 1) === 0 && cF < capFleck) {
+            const specsPer = hue > 0.65 && cF + 1 < capFleck ? 2 : 1;
+            for (let m = 0; m < specsPer; m++) {
+              const sHash = ((i * 73 + m * 197) % 100) / 100;
+              fleckOff.set(
+                Math.sin(i * 1.7 + m * 2.4) * r * 0.72,
+                Math.cos(i * 2.3 - m * 1.9) * r * 0.68,
+                Math.sin(i * 3.1 + m * 1.1) * r * 0.72
+              );
+              fleckOff.applyQuaternion(dummy.quaternion);
+              dummy.position.set(
+                granular.px[i] + fleckOff.x,
+                granular.py[i] + fleckOff.y,
+                granular.pz[i] + fleckOff.z
+              );
+              const fScale = 0.007 + sHash * 0.006;
+              dummy.scale.set(fScale, fScale * 0.85, fScale * 1.12);
+              dummy.updateMatrix();
+              microFleckInst.setMatrixAt(cF, dummy.matrix);
+              if (sHash < 0.12) {
+                // Fine horticultural perlite / pale quartz grain (matches reference soil photos)
+                cTmp.setHSL(0.09, 0.08, 0.24 + sHash * 0.65);
+              } else {
+                // Fine warm sand / fibrous peat crumb
+                cTmp.setHSL(0.075 + sHash * 0.025, 0.24, 0.068 + sHash * 0.048);
+              }
+              microFleckInst.setColorAt(cF, cTmp);
+              cF++;
+            }
+          }
         } else if (k === GRAIN_PEBBLE && cP < capPebble) {
           if (sk === 1) {
-            dummy.scale.set(r * 1.38, r * 0.42, r * 0.95);
-            cTmp.setHSL(0.07 + hue * 0.03, 0.40, 0.06 + hue * 0.05);
+            dummy.scale.set(r * 1.12, r * 0.34, r * 0.78);
+            cTmp.setHSL(0.07 + hue * 0.03, 0.38, 0.036 + hue * 0.032);
           } else if (sk === 2) {
-            dummy.scale.set(r * 0.85, r * 1.22, r * 0.85);
-            cTmp.setHSL(0.082 + hue * 0.02, 0.48, 0.085 + hue * 0.045);
+            dummy.scale.set(r * 0.62, r * 0.88, r * 0.62);
+            cTmp.setHSL(0.08 + hue * 0.02, 0.44, 0.050 + hue * 0.032);
           } else {
-            // Earthy river pebbles (slate grey/warm brown, not stark white eggs)
-            dummy.scale.set(r * 1.05, r * 0.72, r * 0.92);
-            cTmp.setHSL(0.07 + hue * 0.05, 0.10 + hue * 0.08, 0.055 + hue * 0.050);
+            // Subtle crushed dark slate & river gravel
+            dummy.scale.set(r * 0.56, r * 0.40, r * 0.50);
+            cTmp.setHSL(0.08 + hue * 0.06, 0.08 + hue * 0.06, 0.028 + hue * 0.036);
           }
           dummy.updateMatrix();
           pebbleInst.setMatrixAt(cP, dummy.matrix);
@@ -365,6 +522,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       lecaInst.count = cL;
       charInst.count = cC;
       humusInst.count = cH;
+      microFleckInst.count = cF;
       pebbleInst.count = cP;
 
       if (cL > 0) {
@@ -378,6 +536,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       if (cH > 0) {
         humusInst.instanceMatrix.needsUpdate = true;
         if (humusInst.instanceColor) humusInst.instanceColor.needsUpdate = true;
+      }
+      if (cF > 0) {
+        microFleckInst.instanceMatrix.needsUpdate = true;
+        if (microFleckInst.instanceColor) microFleckInst.instanceColor.needsUpdate = true;
       }
       if (cP > 0) {
         pebbleInst.instanceMatrix.needsUpdate = true;

@@ -17,7 +17,7 @@ import { SoundFX } from './SoundFX.js';
 export const CAMERA_PRESETS = {
   hero: {
     label: 'Hero Jar',
-    pos: [0.35, 1.98, 5.55],
+    pos: [0.26, 1.80, 6.65],
     target: [0, 1.38, 0],
   },
   moss: {
@@ -83,7 +83,7 @@ export class SceneManager {
 
     this.scene = new THREE.Scene();
     const aspect = width / height;
-    const fov = aspect < 1.0 ? Math.min(58, 40 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 40;
+    const fov = aspect < 1.0 ? Math.min(54, 34 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 34;
     this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.05, 60);
     this.camera.position.set(...CAMERA_PRESETS.hero.pos);
 
@@ -323,6 +323,7 @@ export class SceneManager {
 
   rebuildJar() {
     this.physics.rebuildJar();
+    this.microfauna.reset?.();
     this._syncLiveProps();
     this.hardscape.syncFromGranular(this.physics.granular, null);
     this.glassFracture.reset();
@@ -394,7 +395,7 @@ export class SceneManager {
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     const aspect = w / h;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < 1.0 ? Math.min(58, 40 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 40;
+    this.camera.fov = aspect < 1.0 ? Math.min(54, 34 * Math.pow(1.0 / Math.max(0.42, aspect), 0.38)) : 34;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.postEffects.resize(w, h);
@@ -453,7 +454,7 @@ export class SceneManager {
     this.env.update(simState, dtReal);
     this.hardscape.update(simState);
     this.flora.update(simState, this.env.sunLight.position, elapsedReal, engine.ecology, physState, dtReal);
-    this.microfauna.update(engine.ecology, elapsedReal, physState, this.physics.granular);
+    this.microfauna.update(engine.ecology, elapsedReal, physState, this.physics.granular, dtReal);
     this.jar.update(simState, dtReal, this.env.sunLight.position, physState);
     this.photorealism.updateWetness(simState);
     this.interaction.update(dtReal);

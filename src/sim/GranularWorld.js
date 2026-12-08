@@ -167,6 +167,8 @@ export class GranularWorld {
     this.kind = new Uint8Array(this.maxGrains);
     this.insideJar = new Uint8Array(this.maxGrains);
     this.active = new Uint8Array(this.maxGrains);
+    this.sleeping = new Uint8Array(this.maxGrains);
+    this.sleepTimer = new Float32Array(this.maxGrains);
 
     // Spatial hash acceleration buffers
     this._head = new Int32Array(HASH_SIZE);
@@ -200,6 +202,7 @@ export class GranularWorld {
     this._dropCursor = 0;
     this._pokeWakeTimer = 0;
     this._prevJarPos = { x: 0, y: 0, z: 0 };
+    this._prevJarQuat = { x: 0, y: 0, z: 0, w: 1 };
 
     this._seedGrains(true);
   }
@@ -241,6 +244,8 @@ export class GranularWorld {
     const nHumus = Math.round(N * 0.54);
     const nPeb = N - nLeca - nChar - nHumus;
 
+    this.sleeping.fill(0);
+    this.sleepTimer.fill(0);
     for (let i = 0; i < this.maxGrains; i++) {
       this.active[i] = 0;
       this.vx[i] = 0;
@@ -369,8 +374,50 @@ export class GranularWorld {
         this.prevX[i] = this.px[i];
         this.prevY[i] = this.py[i];
         this.prevZ[i] = this.pz[i];
+        this.sleeping[i] = 1;
+        this.sleepTimer[i] = 1.0;
       }
       this._computeStats(originPose.jarPos, originPose.jarQuat);
+    }
+  }
+
+  wakeAll(onlyInsideJar = false) {
+    for (let i = 0; i < this.maxGrains; i++) {
+      if (!this.active[i]) continue;
+      if (onlyInsideJar && !this.insideJar[i]) continue;
+      this.sleeping[i] = 0;
+      this.sleepTimer[i] = 0;
+    }
+    for (const p of this.props) {
+      if (onlyInsideJar && !p.insideJar) continue;
+      p.sleeping = false;
+      p.sleepTimer = 0;
+    }
+  }
+
+  wakeNear(wx, wy, wz, rad) {
+    const radSq = rad * rad;
+    for (let i = 0; i < this.maxGrains; i++) {
+      if (!this.active[i] || !this.sleeping[i]) continue;
+      const dx = this.px[i] - wx;
+      const dy = this.py[i] - wy;
+      const dz = this.pz[i] - wz;
+      if (dx * dx + dy * dy + dz * dz <= radSq) {
+        this.sleeping[i] = 0;
+        this.sleepTimer[i] = 0;
+      }
+    }
+    for (const p of this.props) {
+      if (!p.sleeping) continue;
+      for (const s of p.spheres) {
+        const sW = quatRotateVec(p.quat, { x: s.ox, y: s.oy, z: s.oz });
+        const d = Math.hypot(p.pos.x + sW.x - wx, p.pos.y + sW.y - wy, p.pos.z + sW.z - wz);
+        if (d <= rad + s.r) {
+          p.sleeping = false;
+          p.sleepTimer = 0;
+          break;
+        }
+      }
     }
   }
 
@@ -400,6 +447,8 @@ export class GranularWorld {
       quat: { x: lq.x, y: lq.y, z: lq.z, w: lq.w },
       angVel: { x: 0, y: 0, z: 0 },
       insideJar: true,
+      sleeping: true,
+      sleepTimer: 1.0,
       rootBurial: spec.kind === 'fern' || spec.kind === 'calathea' || spec.kind === 'moss' ? 1.0 : 0.0,
       uprightStrength:
         spec.kind === 'fern' || spec.kind === 'calathea'
@@ -456,14 +505,28 @@ export class GranularWorld {
       p.angVel.y = 0;
       p.angVel.z = 0;
       p.insideJar = true;
+      p.sleeping = true;
+      p.sleepTimer = 1.0;
       p.rootBurial = p.uprightStrength > 0 ? 1.0 : 0.0;
     }
   }
 
   reset() {
+    this._prevJarPos = { x: 0, y: 0, z: 0 };
+    this._prevJarQuat = { x: 0, y: 0, z: 0, w: 1 };
     this.resetProps();
     this._seedGrains(true);
     this.resetProps();
+    this.wakeAll(false);
+    // Keep initial intact settled sleep active on frame 0
+    for (let i = 0; i < this.baseCount; i++) {
+      this.sleeping[i] = 1;
+      this.sleepTimer[i] = 1.0;
+    }
+    for (const p of this.props) {
+      p.sleeping = true;
+      p.sleepTimer = 1.0;
+    }
   }
 
   /**
@@ -505,6 +568,9 @@ export class GranularWorld {
     this.kind[slot] = GRAIN_PEBBLE;
     this.insideJar[slot] = 1;
     this.active[slot] = 1;
+    this.sleeping[slot] = 0;
+    this.sleepTimer[slot] = 0;
+    this.wakeNear(wx, wy, wz, 0.35);
 
     return {
       id: slot,
@@ -528,6 +594,7 @@ export class GranularWorld {
     const pvx = clamp(pushVel.x || 0, -9, 9);
     const pvy = clamp(pushVel.y || 0, -9, 9);
     const pvz = clamp(pushVel.z || 0, -9, 9);
+    this.wakeNear(px0, py0, pz0, rad * 1.8);
     let hitCount = 0;
 
     for (let i = 0; i < this.maxGrains; i++) {
@@ -594,6 +661,7 @@ export class GranularWorld {
    * Bursts perched groundwater beads outward when jar shatters.
    */
   burstWaterOnShatter(jarPos, jarQuat) {
+    this.wakeAll(false);
     const count = Math.min(this.maxWater, this.isMobile ? 28 : 56);
     for (let i = 0; i < count; i++) {
       if (this.waterDrops.length >= this.maxWater) this.waterDrops.shift();
@@ -615,36 +683,82 @@ export class GranularWorld {
   }
 
   /**
-   * Fast surface elevation sample in world coordinates for live microfauna walking on soil & spilled dirt.
+   * Grounded full-column surface height and contact normal in world coordinates
+   * across live soil grains, moss sod-chunks, rocks, driftwood, and tabletop.
    */
-  sampleSurfaceY(wx, wz, fallbackY = 0.02) {
+  sampleSurfaceAndNormal(wx, wz) {
     const cellInv = 1 / CELL_SIZE;
     const cix = Math.floor(wx * cellInv);
     const ciz = Math.floor(wz * cellInv);
     let maxY = -1;
+    let nx = 0;
+    let ny = 1;
+    let nz = 0;
 
-    // Sample cells around column (0.0 .. 2.8) — sparse quick column check near ciy range
-    const yStart = fallbackY > 0.4 ? Math.floor((fallbackY - 0.35) * cellInv) : 0;
-    const yEnd = yStart + 7;
-    for (let diy = yStart; diy <= yEnd; diy++) {
+    for (let ciy = 0; ciy <= 22; ciy++) {
       for (let dix = -1; dix <= 1; dix++) {
         for (let diz = -1; diz <= 1; diz++) {
-          let i = this._head[this._cellHash(cix + dix, diy, ciz + diz)];
+          let i = this._head[this._cellHash(cix + dix, ciy, ciz + diz)];
           let guard = 0;
-          while (i !== -1 && guard++ < 32) {
-            const dx = this.px[i] - wx;
-            const dz = this.pz[i] - wz;
-            const rr = this.rad[i] * 2.1;
-            if (dx * dx + dz * dz < rr * rr) {
-              const top = this.py[i] + this.rad[i];
-              if (top > maxY) maxY = top;
+          while (i !== -1 && guard++ < 40) {
+            const rEff = this.rad[i] * 1.35;
+            const dx = wx - this.px[i];
+            const dz = wz - this.pz[i];
+            const d2 = dx * dx + dz * dz;
+            if (d2 < rEff * rEff) {
+              const dyCap = Math.sqrt(Math.max(0, rEff * rEff - d2));
+              const top = this.py[i] + dyCap;
+              if (top > maxY) {
+                maxY = top;
+                const nLen = Math.hypot(dx, Math.max(0.01, dyCap), dz) || 1;
+                nx = dx / nLen;
+                ny = Math.max(0.01, dyCap) / nLen;
+                nz = dz / nLen;
+              }
             }
             i = this._next[i];
           }
         }
       }
     }
-    return maxY > 0 ? maxY : fallbackY;
+
+    for (const p of this.props) {
+      if (p.kind !== 'moss' && p.kind !== 'rock' && p.kind !== 'wood') continue;
+      for (const s of p.spheres) {
+        const sW = quatRotateVec(p.quat, { x: s.ox, y: s.oy, z: s.oz });
+        const sx = p.pos.x + sW.x;
+        const sy = p.pos.y + sW.y;
+        const sz = p.pos.z + sW.z;
+        const sr = s.r * (p.kind === 'moss' ? 0.92 : 1.0);
+        const dx = wx - sx;
+        const dz = wz - sz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < sr * sr) {
+          const dyCap = Math.sqrt(Math.max(0, sr * sr - d2));
+          const top = sy + dyCap;
+          if (top > maxY) {
+            maxY = top;
+            const nLen = Math.hypot(dx, Math.max(0.01, dyCap), dz) || 1;
+            nx = dx / nLen;
+            ny = Math.max(0.01, dyCap) / nLen;
+            nz = dz / nLen;
+          }
+        }
+      }
+    }
+
+    if (maxY > 0) {
+      return { y: maxY, nx, ny, nz, hit: true };
+    }
+    return { y: 0.004, nx: 0, ny: 1, nz: 0, hit: false };
+  }
+
+  /**
+   * Fast surface elevation sample in world coordinates for live microfauna walking on soil & spilled dirt.
+   */
+  sampleSurfaceY(wx, wz, fallbackY = 0.004) {
+    const res = this.sampleSurfaceAndNormal(wx, wz);
+    return res.hit ? res.y : fallbackY;
   }
 
   step(dtReal, params) {
@@ -669,12 +783,32 @@ export class GranularWorld {
     const jarFrameDz = jarPos.z - this._prevJarPos.z;
     this._prevJarPos = { x: jarPos.x, y: jarPos.y, z: jarPos.z };
 
+    const jarAngDelta = 1 - Math.abs(
+      jarQuat.x * this._prevJarQuat.x +
+      jarQuat.y * this._prevJarQuat.y +
+      jarQuat.z * this._prevJarQuat.z +
+      jarQuat.w * this._prevJarQuat.w
+    );
+    this._prevJarQuat = { x: jarQuat.x, y: jarQuat.y, z: jarQuat.z, w: jarQuat.w };
+
     // Determine tilt angle from jar local up vector vs world +Y
     const upW = quatRotateVec(jarQuat, { x: 0, y: 1, z: 0 });
     const tiltRad = Math.acos(clamp(upW.y, -1, 1));
     const subSteps = 2;
     const subDt = dt / subSteps;
     const intact = glassState !== 'shattered';
+    const jarSpeed = Math.hypot(jarVel.x, jarVel.y, jarVel.z);
+    const jarFrameMove = Math.hypot(jarFrameDx, jarFrameDy, jarFrameDz);
+    const jarMoving =
+      !intact ||
+      jarSpeed >= 0.04 ||
+      tiltRad >= 0.035 ||
+      jarAngDelta >= 1e-4 ||
+      jarFrameMove >= 0.0015;
+    if (jarMoving) {
+      this.wakeAll(intact);
+    }
+    const allowSleep = !jarMoving && this._pokeWakeTimer <= 0;
 
     for (let stepIdx = 0; stepIdx < subSteps; stepIdx++) {
       // 1. Predict grain positions under gravity + jar transport carry
@@ -683,6 +817,7 @@ export class GranularWorld {
         this.prevX[i] = this.px[i];
         this.prevY[i] = this.py[i];
         this.prevZ[i] = this.pz[i];
+        if (this.sleeping[i]) continue;
 
         // Inside-jar grains smoothly feel container displacement to reduce tunneling on fast lift/shake
         if (intact && this.insideJar[i]) {
@@ -711,6 +846,7 @@ export class GranularWorld {
           p.prevPos.x = p.pos.x;
           p.prevPos.y = p.pos.y;
           p.prevPos.z = p.pos.z;
+          if (p.sleeping) continue;
           if (intact && p.insideJar) {
             p.pos.x += jarFrameDx / subSteps;
             p.pos.y += jarFrameDy / subSteps;
@@ -775,7 +911,7 @@ export class GranularWorld {
                 let j = this._head[this._cellHash(ix + dxC, iy + dyC, iz + dzC)];
                 let guard = 0;
                 while (j !== -1 && guard++ < 48) {
-                  if (j > i) {
+                  if (j > i && (!this.sleeping[i] || !this.sleeping[j])) {
                     const dx = this.px[j] - x1;
                     const dy = this.py[j] - y1;
                     const dz = this.pz[j] - z1;
@@ -795,6 +931,12 @@ export class GranularWorld {
 
                       if (d < minDist) {
                         const pen = minDist - d;
+                        if (pen > 0.0025) {
+                          this.sleeping[i] = 0;
+                          this.sleeping[j] = 0;
+                          this.sleepTimer[i] = 0;
+                          this.sleepTimer[j] = 0;
+                        }
                         const corr = pen * 0.78;
                         this.px[i] -= nx * corr * w1;
                         this.py[i] -= ny * corr * w1;
@@ -823,10 +965,11 @@ export class GranularWorld {
                         this.py[j] -= ty * tSlip * w2;
                         this.pz[j] -= tz * tSlip * w2;
                       } else if (
+                        !allowSleep &&
                         (k1 === GRAIN_HUMUS || k1 === GRAIN_CHARCOAL) &&
                         (this.kind[j] === GRAIN_HUMUS || this.kind[j] === GRAIN_CHARCOAL)
                       ) {
-                        // Gentle wet capillary cohesion holds humus & charcoal into clumpy masses
+                        // Gentle wet capillary cohesion while flowing/tilting/poking (never oscillates at rest)
                         const pull = Math.min(0.0025, (d - minDist) * cohFactor);
                         this.px[i] += nx * pull * w1;
                         this.py[i] += ny * pull * w1;
@@ -870,6 +1013,10 @@ export class GranularWorld {
                       const gx = this.px[gi];
                       const gy = this.py[gi];
                       const gz = this.pz[gi];
+                      if (p.sleeping && this.sleeping[gi]) {
+                        gi = this._next[gi];
+                        continue;
+                      }
                       const dx = gx - sx;
                       const dy = gy - sy;
                       const dz = gz - sz;
@@ -889,6 +1036,15 @@ export class GranularWorld {
                         const ny = dy / d;
                         const nz = dz / d;
                         const pen = minD - d;
+                        if (pen > 0.0025) {
+                          if (p.sleeping && !this.sleeping[gi]) {
+                            p.sleeping = false;
+                            p.sleepTimer = 0;
+                          } else if (!p.sleeping && this.sleeping[gi]) {
+                            this.sleeping[gi] = 0;
+                            this.sleepTimer[gi] = 0;
+                          }
+                        }
                         const gIm = this.invMass[gi];
                         const pIm = p.invMass * 0.45;
                         const wSum = gIm + pIm || 1;
@@ -932,6 +1088,7 @@ export class GranularWorld {
             const pa = this.props[a];
             for (let b = a + 1; b < this.props.length; b++) {
               const pb = this.props[b];
+              if (pa.sleeping && pb.sleeping) continue;
               const sa = pa.spheres[0];
               const sb = pb.spheres[0];
               const dx = pb.pos.x - pa.pos.x;
@@ -941,7 +1098,14 @@ export class GranularWorld {
               const d2 = dx * dx + dy * dy + dz * dz;
               if (d2 > 1e-10 && d2 < minD * minD) {
                 const d = Math.sqrt(d2);
-                const pen = (minD - d) * 0.55;
+                const rawPen = minD - d;
+                if (rawPen > 0.0025) {
+                  pa.sleeping = false;
+                  pa.sleepTimer = 0;
+                  pb.sleeping = false;
+                  pb.sleepTimer = 0;
+                }
+                const pen = rawPen * 0.55;
                 const wSum = pa.invMass + pb.invMass || 1;
                 const wa = (pa.invMass / wSum) * pen;
                 const wb = (pb.invMass / wSum) * pen;
@@ -961,7 +1125,7 @@ export class GranularWorld {
 
         // 3C. Curved Bell-Jar Container & Walnut Tabletop Constraints for Grains
         for (let i = 0; i < this.maxGrains; i++) {
-          if (!this.active[i]) continue;
+          if (!this.active[i] || this.sleeping[i]) continue;
           const r = this.rad[i];
 
           // Tabletop floor always applies
@@ -1051,6 +1215,7 @@ export class GranularWorld {
         // 3D. Curved Bell-Jar & Tabletop Constraints for Live Props
         if (updatePropsAndWater) {
           for (const p of this.props) {
+            if (p.sleeping) continue;
             const boundR = p.spheres[0].r;
             if (p.pos.y < boundR) {
               p.pos.y = boundR;
@@ -1111,51 +1276,90 @@ export class GranularWorld {
         }
       }
 
-      // 4. XPBD Velocity Derivation + Coulomb Rest Sleep + Grain Spin
+      // 4. XPBD Velocity Derivation + Per-Grain Sleep/Wake Lock + Grain Spin
       const invSubDt = 1 / subDt;
-      const jarSpeed = Math.hypot(jarVel.x, jarVel.y, jarVel.z);
-      const allowSleep = jarSpeed < 0.08 && tiltRad < 0.06 && this._pokeWakeTimer <= 0;
 
       for (let i = 0; i < this.maxGrains; i++) {
         if (!this.active[i]) continue;
-        let nvx = (this.px[i] - this.prevX[i]) * invSubDt;
-        let nvy = (this.py[i] - this.prevY[i]) * invSubDt;
-        let nvz = (this.pz[i] - this.prevZ[i]) * invSubDt;
-
-        const spd = Math.hypot(nvx, nvy, nvz);
-        if (allowSleep && spd < 0.085) {
-          nvx *= 0.25;
-          nvy *= 0.25;
-          nvz *= 0.25;
+        if (this.sleeping[i]) {
+          this.vx[i] = 0;
+          this.vy[i] = 0;
+          this.vz[i] = 0;
+          continue;
         }
-        this.vx[i] = clamp(nvx, -10, 10);
-        this.vy[i] = clamp(nvy, -10, 10);
-        this.vz[i] = clamp(nvz, -10, 10);
+        const dxStep = this.px[i] - this.prevX[i];
+        const dyStep = this.py[i] - this.prevY[i];
+        const dzStep = this.pz[i] - this.prevZ[i];
+        const disp = Math.hypot(dxStep, dyStep, dzStep);
+        const spd = disp * invSubDt;
 
-        if (spd > 0.04) {
-          this.rotZ[i] -= nvx * subDt * 6.5;
-          this.rotX[i] += nvz * subDt * 6.5;
+        if (allowSleep && disp < 0.0018) {
+          this.sleepTimer[i] += subDt;
+          this.px[i] = this.prevX[i];
+          this.py[i] = this.prevY[i];
+          this.pz[i] = this.prevZ[i];
+          this.vx[i] = 0;
+          this.vy[i] = 0;
+          this.vz[i] = 0;
+          if (this.sleepTimer[i] >= 0.25) {
+            this.sleeping[i] = 1;
+          }
+        } else {
+          this.sleepTimer[i] = 0;
+          const nvx = dxStep * invSubDt;
+          const nvy = dyStep * invSubDt;
+          const nvz = dzStep * invSubDt;
+          this.vx[i] = clamp(nvx, -10, 10);
+          this.vy[i] = clamp(nvy, -10, 10);
+          this.vz[i] = clamp(nvz, -10, 10);
+
+          if (spd > 0.14) {
+            this.rotZ[i] -= nvx * subDt * 6.5;
+            this.rotX[i] += nvz * subDt * 6.5;
+          }
         }
       }
 
       if (updatePropsAndWater) {
         for (const p of this.props) {
-          let nvx = (p.pos.x - p.prevPos.x) * invSubDt;
-          let nvy = (p.pos.y - p.prevPos.y) * invSubDt;
-          let nvz = (p.pos.z - p.prevPos.z) * invSubDt;
-          const pSpd = Math.hypot(nvx, nvy, nvz);
-          if (allowSleep && pSpd < 0.05) {
-            nvx *= 0.3;
-            nvy *= 0.3;
-            nvz *= 0.3;
+          if (p.sleeping) {
+            p.vel.x = 0;
+            p.vel.y = 0;
+            p.vel.z = 0;
+            p.angVel.x = 0;
+            p.angVel.y = 0;
+            p.angVel.z = 0;
+            continue;
           }
-          p.vel.x = clamp(nvx, -9, 9);
-          p.vel.y = clamp(nvy, -9, 9);
-          p.vel.z = clamp(nvz, -9, 9);
+          const dxP = p.pos.x - p.prevPos.x;
+          const dyP = p.pos.y - p.prevPos.y;
+          const dzP = p.pos.z - p.prevPos.z;
+          const pDisp = Math.hypot(dxP, dyP, dzP);
+          const pSpd = pDisp * invSubDt;
+          if (allowSleep && pDisp < 0.0015) {
+            p.sleepTimer = (p.sleepTimer || 0) + subDt;
+            p.pos.x = p.prevPos.x;
+            p.pos.y = p.prevPos.y;
+            p.pos.z = p.prevPos.z;
+            p.vel.x = 0;
+            p.vel.y = 0;
+            p.vel.z = 0;
+            if (p.sleepTimer >= 0.25) {
+              p.sleeping = true;
+              p.angVel.x = 0;
+              p.angVel.y = 0;
+              p.angVel.z = 0;
+            }
+          } else {
+            p.sleepTimer = 0;
+            p.vel.x = clamp(dxP * invSubDt, -9, 9);
+            p.vel.y = clamp(dyP * invSubDt, -9, 9);
+            p.vel.z = clamp(dzP * invSubDt, -9, 9);
 
-          if (!p.insideJar && p.pos.y <= p.spheres[0].r + 0.025 && pSpd > 0.05) {
-            p.angVel.z -= p.vel.x * 1.4 * subDt;
-            p.angVel.x += p.vel.z * 1.4 * subDt;
+            if (!p.insideJar && p.pos.y <= p.spheres[0].r + 0.025 && pSpd > 0.08) {
+              p.angVel.z -= p.vel.x * 1.4 * subDt;
+              p.angVel.x += p.vel.z * 1.4 * subDt;
+            }
           }
         }
       }

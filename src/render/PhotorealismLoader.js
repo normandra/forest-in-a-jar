@@ -165,13 +165,13 @@ export class PhotorealismLoader {
 
     this._hdriCache = new Map();
     this._wetMats = [];
-    this.activeHdri = 'nordic';
+    this.activeHdri = 'forest';
     this.status = {
       loadedModels: 0,
       totalModels: 5,
       hdriLoaded: false,
       pbrLoaded: false,
-      activeHdri: 'nordic',
+      activeHdri: 'forest',
       failed: [],
     };
   }
@@ -181,7 +181,7 @@ export class PhotorealismLoader {
     report();
 
     const tasks = [
-      this.loadHdri('nordic').then((ok) => {
+      this.loadHdri('forest').then((ok) => {
         this.status.hdriLoaded = ok;
         report();
       }),
@@ -361,12 +361,13 @@ export class PhotorealismLoader {
       for (let i = 0; i < specs.length; i++) {
         const rs = specs[i];
         const src = meshes[i % meshes.length];
-        const targetDim = Math.max(rs.rx, rs.rz) * 1.95;
+        const targetDim = i === 0 ? Math.max(rs.rx, rs.rz) * 2.55 : Math.max(rs.rx, rs.rz) * 1.95;
         const rock = buildNormalizedNode(src, targetDim, mats);
-        rock.position.set(rs.x, terrainHeight(rs.x, rs.z) - 0.025, rs.z);
+        rock.position.set(rs.x, terrainHeight(rs.x, rs.z) - 0.085, rs.z);
         rock.rotation.y = rs.ryRot + rng() * 0.4;
+        if (i === 0) rock.rotation.x = -0.35;
         rockGroup.add(rock);
-        clampInsideJar(rock, 0.94, 1.55);
+        clampInsideJar(rock, 0.94, 1.72);
 
         this.onRegisterProp?.({
           id: `photo_rock_${i}`,
@@ -459,7 +460,7 @@ export class PhotorealismLoader {
       const chunks = this.flora.mossChunks;
       const mats = [];
       const mossBindings = [];
-      const totalTufts = this.isMobile ? 280 : 760;
+      const totalTufts = this.isMobile ? 440 : 1200;
       const perVariant = Math.floor(totalTufts / meshes.length);
       const dummy = new THREE.Object3D();
 
@@ -471,11 +472,12 @@ export class PhotorealismLoader {
         const size = new THREE.Vector3();
         b.getSize(size);
         const maxD = Math.max(0.001, size.x, size.y, size.z);
-        const normScale = 0.145 / maxD;
+        const normScale = 0.165 / maxD;
         geom.translate(-(b.min.x + b.max.x) * 0.5, -b.min.y, -(b.min.z + b.max.z) * 0.5);
         geom.scale(normScale, normScale, normScale);
 
         const mat = Array.isArray(src.material) ? src.material[0].clone() : src.material.clone();
+        mat.color = new THREE.Color(0x9be066);
         mat.side = THREE.DoubleSide;
         mat.transparent = false;
         mat.alphaTest = 0.42;
@@ -495,7 +497,7 @@ export class PhotorealismLoader {
           const rOff = Math.sqrt(rng()) * (ch.r * 1.15);
           const lx = Math.cos(ang) * rOff;
           const lz = Math.sin(ang) * rOff;
-          const ly = Math.max(0.005, (1 - rOff / (ch.r * 1.25)) * ch.r * 0.34);
+          const ly = Math.max(-0.01, (1 - rOff / (ch.r * 1.25)) * ch.r * 0.32 - 0.015);
 
           dummy.position.set(lx, ly, lz);
           dummy.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.35);
@@ -525,12 +527,12 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.26, z: -0.22, dim: 0.88, yaw: 0.35, tilt: 0.06 },
-        { x: 0.24, z: -0.10, dim: 0.80, yaw: 2.05, tilt: 0.08 },
-        { x: -0.02, z: -0.34, dim: 0.76, yaw: 1.15, tilt: 0.05 },
-        { x: -0.38, z: 0.04, dim: 0.68, yaw: 4.30, tilt: 0.07 },
-        { x: 0.16, z: -0.28, dim: 0.64, yaw: 3.10, tilt: 0.06 },
-        { x: -0.12, z: -0.06, dim: 0.56, yaw: 5.20, tilt: 0.05 },
+        { x: -0.24, z: -0.22, dim: 1.28, yBoost: 1.55, yaw: 0.35, tilt: 0.06 },
+        { x: 0.22, z: -0.12, dim: 1.18, yBoost: 1.48, yaw: 2.05, tilt: 0.08 },
+        { x: -0.02, z: -0.30, dim: 1.12, yBoost: 1.42, yaw: 1.15, tilt: 0.05 },
+        { x: -0.34, z: 0.04, dim: 0.96, yBoost: 1.28, yaw: 4.30, tilt: 0.07 },
+        { x: 0.16, z: -0.26, dim: 0.90, yBoost: 1.22, yaw: 3.10, tilt: 0.06 },
+        { x: -0.12, z: -0.06, dim: 0.80, yBoost: 1.18, yaw: 5.20, tilt: 0.05 },
       ];
       const ferns = [];
       const mats = [];
@@ -539,14 +541,15 @@ export class PhotorealismLoader {
         const pl = placements[i];
         const src = meshes[i % meshes.length];
         const fernObj = buildNormalizedNode(src, pl.dim, mats);
+        fernObj.scale.set(0.84, pl.yBoost, 0.84);
         const root = new THREE.Group();
-        root.position.set(pl.x, terrainHeight(pl.x, pl.z) + 0.02, pl.z);
+        root.position.set(pl.x, terrainHeight(pl.x, pl.z) - 0.035, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.tilt;
         pivot.add(fernObj);
         root.add(pivot);
-        clampInsideJar(root, 0.90, 2.00);
+        clampInsideJar(root, 0.92, 2.32);
         ferns.push({ id: `photo_fern_${i}`, root, pivot, baseTilt: pl.tilt, yaw: pl.yaw, phase: i * 1.9 });
 
         this.onRegisterProp?.({
@@ -575,9 +578,9 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.04, z: 0.08, dim: 0.56, yaw: 0.3, pitch: 0.04 },
-        { x: 0.16, z: 0.22, dim: 0.46, yaw: 2.4, pitch: 0.06 },
-        { x: -0.24, z: 0.24, dim: 0.38, yaw: 4.1, pitch: 0.05 },
+        { x: -0.04, z: 0.08, dim: 0.68, yaw: 0.3, pitch: 0.04 },
+        { x: 0.16, z: 0.22, dim: 0.56, yaw: 2.4, pitch: 0.06 },
+        { x: -0.24, z: 0.24, dim: 0.48, yaw: 4.1, pitch: 0.05 },
       ];
       const calathea = [];
       const mats = [];
@@ -586,14 +589,17 @@ export class PhotorealismLoader {
         const pl = placements[i];
         const src = meshes[i % meshes.length];
         const plantObj = buildNormalizedNode(src, pl.dim, mats);
+        for (const m of mats) {
+          m.envMapIntensity = 1.25;
+        }
         const root = new THREE.Group();
-        root.position.set(pl.x, terrainHeight(pl.x, pl.z) + 0.02, pl.z);
+        root.position.set(pl.x, terrainHeight(pl.x, pl.z) - 0.030, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.pitch;
         pivot.add(plantObj);
         root.add(pivot);
-        clampInsideJar(root, 0.86, 1.75);
+        clampInsideJar(root, 0.88, 1.88);
         calathea.push({ id: `photo_calathea_${i}`, root, pivot, basePitch: pl.pitch, yaw: pl.yaw, phase: i * 2.3 });
 
         this.onRegisterProp?.({

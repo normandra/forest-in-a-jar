@@ -67,10 +67,11 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     map: textures.walnutMap,
     normalMap: textures.walnutNormal,
     normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.42,
+    roughness: 0.46,
     metalness: 0.04,
+    envMapIntensity: 0.95,
   });
-  const tableGeo = new THREE.CylinderGeometry(8.5, 8.5, 0.3, 64);
+  const tableGeo = new THREE.CylinderGeometry(18.0, 18.0, 0.3, 64);
   tableGeo.setAttribute('uv2', tableGeo.attributes.uv.clone());
   const tableMesh = new THREE.Mesh(tableGeo, tableMat);
   tableMesh.position.y = -0.15;
@@ -92,9 +93,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const causticMat = new THREE.MeshBasicMaterial({
     map: textures.particleSprite,
-    color: 0xdff5c8,
+    color: 0xffeec4,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.22,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -104,19 +105,19 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   scene.add(causticDisc);
 
   // --- Lights ---
-  const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.8);
+  const sunLight = new THREE.DirectionalLight(0xfff1d6, 3.1);
   sunLight.position.set(4.5, 6.0, 3.8);
   sunLight.castShadow = true;
   const shadowSize = isMobile ? 1024 : 2048;
   sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   sunLight.shadow.camera.near = 0.5;
   sunLight.shadow.camera.far = 20;
-  sunLight.shadow.camera.left = -4.5;
-  sunLight.shadow.camera.right = 4.5;
-  sunLight.shadow.camera.top = 4.8;
-  sunLight.shadow.camera.bottom = -4.5;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.02;
+  sunLight.shadow.camera.left = -2.8;
+  sunLight.shadow.camera.right = 2.8;
+  sunLight.shadow.camera.top = 3.6;
+  sunLight.shadow.camera.bottom = -2.4;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.015;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(0xaecae8, 0x262018, 0.72);
@@ -249,8 +250,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       scene.environment = nextEnvRT.texture;
       if (nextBgTex) {
         scene.background = nextBgTex;
-        scene.backgroundBlurriness = 0.88;
-        scene.backgroundIntensity = 0.055;
+        scene.backgroundBlurriness = 0.28;
+        scene.backgroundIntensity = 0.20;
       }
     },
     update(simState, dtReal) {
@@ -272,14 +273,14 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         sunLight.intensity = 0.35 + dayVis * 0.4;
         growSpot.intensity = dayVis * 5.2;
         beamUniforms.uColor.value.setHex(0xffc9f4);
-        beamUniforms.uOpacity.value = dayVis * 0.075;
+        beamUniforms.uOpacity.value = dayVis * 0.045;
       } else {
         growSpot.intensity = 0;
-        sunLight.intensity = 0.28 + dayVis * 2.65;
+        sunLight.intensity = 0.32 + dayVis * 2.85;
         const lowSunMix = Math.max(0, 1 - Math.abs(el - 0.18) * 1.4);
         sunLight.color.copy(sunDayColor).lerp(sunDuskColor, lowSunMix * 0.55);
         beamUniforms.uColor.value.copy(sunLight.color);
-        beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.09;
+        beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.045;
       }
 
       beamMesh.position.set(
@@ -296,13 +297,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         0.005,
         -sunLight.position.z * 0.24
       );
-      causticMat.opacity = Math.max(0.02, dayVis * 0.22);
+      causticMat.opacity = Math.max(0.02, dayVis * 0.26);
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
       if (hasHdriEnv) {
-        scene.environmentIntensity = 0.42 + dayVis * 0.46;
-        scene.backgroundIntensity = 0.015 + dayVis * 0.028;
+        scene.environmentIntensity = 0.56 + dayVis * 0.48;
+        scene.backgroundIntensity = 0.06 + dayVis * 0.16;
       } else {
         scene.environmentIntensity = 0.65 + dayVis * 0.48;
         if (scene.background && scene.background.isColor) {

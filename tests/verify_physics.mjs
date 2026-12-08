@@ -194,4 +194,47 @@ function assertFinitePhysics(phys) {
   assert(rockDisp > 0.05, `pokeAt displaces live rock prop (disp=${rockDisp.toFixed(3)})`);
 }
 
+// 8. Zero-Jitter Stationary Rest Check + Grounded Surface & Normal Sampling Check
+{
+  const phys = new JarPhysics();
+  for (let i = 0; i < 60; i++) {
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  const gw = phys.granular;
+  const N = gw.baseCount;
+  const snapX = new Float32Array(gw.px.subarray(0, N));
+  const snapY = new Float32Array(gw.py.subarray(0, N));
+  const snapZ = new Float32Array(gw.pz.subarray(0, N));
+  for (let i = 0; i < 60; i++) {
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  let sumDisp = 0;
+  let maxDisp = 0;
+  let sleepCount = 0;
+  for (let i = 0; i < N; i++) {
+    const d = Math.hypot(gw.px[i] - snapX[i], gw.py[i] - snapY[i], gw.pz[i] - snapZ[i]);
+    sumDisp += d;
+    if (d > maxDisp) maxDisp = d;
+    if (gw.sleeping[i]) sleepCount++;
+  }
+  const meanDisp = sumDisp / Math.max(1, N);
+  const sleepFrac = sleepCount / Math.max(1, N);
+  assert(meanDisp < 0.0005, `Stationary resting jar has zero grain jitter (meanDisp=${meanDisp.toFixed(6)})`);
+  assert(maxDisp < 0.005, `Stationary resting jar max grain drift < 0.005 (maxDisp=${maxDisp.toFixed(6)})`);
+  assert(sleepFrac >= 0.9, `At least 90% of resting grains locked asleep (sleepFrac=${(sleepFrac * 100).toFixed(1)}%)`);
+
+  const centerSurf = gw.sampleSurfaceAndNormal(0, 0);
+  const tableSurf = gw.sampleSurfaceAndNormal(0, 2.5);
+  assert(
+    centerSurf.y >= 0.65 && centerSurf.y <= 1.15 && centerSurf.ny > 0.5,
+    `sampleSurfaceAndNormal(0,0) returns grounded soil top & normal (y=${centerSurf.y.toFixed(3)}, ny=${centerSurf.ny.toFixed(3)})`
+  );
+  assert(
+    tableSurf.y <= 0.02 && !tableSurf.hit,
+    `sampleSurfaceAndNormal(0,2.5) drops cleanly onto tabletop, never floating (y=${tableSurf.y.toFixed(3)}, hit=${tableSurf.hit})`
+  );
+}
+
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

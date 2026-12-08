@@ -216,8 +216,8 @@ class CondensationSimulator {
       data[p] = 228;
       data[p + 1] = 242;
       data[p + 2] = 238;
-      // Subtle translucent mist veil (max alpha ~0.22 so interior stays crisp and vibrant!)
-      data[p + 3] = Math.round(f * 58);
+      // Ultra-delicate translucent mist veil (max alpha ~0.11 so glass stays crystal-clear like real photos)
+      data[p + 3] = Math.round(f * 28);
     }
     this.mistCtx.putImageData(this.mistImg, 0, 0);
     this.mistTexture.needsUpdate = true;
@@ -253,19 +253,19 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   ];
   const jarGeo = new THREE.LatheGeometry(profile, 64);
 
-  // Crystal-clear physical transparent glass (low normal-incidence haze so interior strata stay rich; Fresnel handles rim glow)
+  // Crystal-clear physical transparent glass (ultra-low center haze; crisp specular window reflection handles rim & curve)
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6f7f0,
+    color: 0xf4faf8,
     transparent: true,
-    opacity: 0.075,
+    opacity: 0.028,
     depthWrite: false,
-    roughness: 0.04,
+    roughness: 0.018,
     metalness: 0.02,
     ior: 1.51,
-    reflectivity: 0.65,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 0.72,
+    reflectivity: 0.85,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.015,
+    envMapIntensity: 1.65,
     side: THREE.FrontSide,
   });
 
@@ -273,20 +273,25 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   jarMesh.renderOrder = 2;
   group.add(jarMesh);
 
-  // Borosilicate Fresnel Optical Rim Shell (gives crisp glass thickness reflections along silhouettes)
+  // Borosilicate Fresnel Optical Rim + Crisp Studio Window Reflection Bands
   const fresnelMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
     uniforms: {
-      uRimColor: { value: new THREE.Color(0xc4ece0) },
+      uRimColor: { value: new THREE.Color(0xcdeee2) },
     },
     vertexShader: `
       varying vec3 vNormalV;
       varying vec3 vViewPos;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
       void main() {
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDirW = normalize(cameraPosition - wp.xyz + vec3(1e-5));
+        vec4 mvPos = viewMatrix * wp;
         vViewPos = -mvPos.xyz;
         vNormalV = normalize(normalMatrix * normal);
         gl_Position = projectionMatrix * mvPos;
@@ -296,12 +301,25 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       uniform vec3 uRimColor;
       varying vec3 vNormalV;
       varying vec3 vViewPos;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
       void main() {
         vec3 N = normalize(vNormalV + vec3(1e-5));
         vec3 V = normalize(vViewPos + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(max(0.0001, 1.0 - ndv), 3.1);
-        gl_FragColor = vec4(uRimColor, fresnel * 0.42);
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 4.2) * 0.58;
+
+        vec3 NW = normalize(vNormalW + vec3(1e-5));
+        vec3 VW = normalize(vViewDirW + vec3(1e-5));
+        vec3 R = reflect(-VW, NW);
+        vec3 winDir1 = normalize(vec3(0.76, 0.24, 0.60));
+        vec3 winDir2 = normalize(vec3(-0.72, 0.20, 0.66));
+        float band1 = smoothstep(0.915, 0.985, dot(R, winDir1)) * 0.34;
+        float band2 = smoothstep(0.935, 0.990, dot(R, winDir2)) * 0.16;
+
+        vec3 col = uRimColor * fresnel + vec3(1.0, 0.99, 0.96) * band1 + vec3(0.86, 0.93, 1.0) * band2;
+        float alpha = clamp(fresnel + band1 + band2, 0.0, 0.85);
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   });

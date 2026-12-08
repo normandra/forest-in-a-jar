@@ -192,7 +192,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
   ];
 
   const peatMat = new THREE.MeshStandardMaterial({
-    color: 0x1b2613,
+    color: 0x1b140d,
     map: textures.floorMap,
     normalMap: textures.floorNormal,
     normalScale: new THREE.Vector2(1.4, 1.4),
@@ -227,15 +227,15 @@ export function buildFlora(worldRoot, textures, hardscape) {
   for (let ci = 0; ci < chunkSpecs.length; ci++) {
     const cs = chunkSpecs[ci];
     const chunk = new THREE.Group();
-    const cy = terrainHeight(cs.x, cs.z) - 0.005;
+    const cy = terrainHeight(cs.x, cs.z) - 0.032;
     chunk.position.set(cs.x, cy, cs.z);
     group.add(chunk);
 
     // Smooth compact peat root-wad nestled deeply under the moss canopy (zero flat disc edge)
-    const padGeo = new THREE.SphereGeometry(cs.r * 0.56, 12, 8);
+    const padGeo = new THREE.SphereGeometry(cs.r * 0.34, 10, 7);
     padGeo.scale(1.0, 0.42, 1.0);
     const pad = new THREE.Mesh(padGeo, peatMat);
-    pad.position.y = -0.015;
+    pad.position.y = -0.025;
     pad.castShadow = true;
     pad.receiveShadow = true;
     chunk.add(pad);
@@ -295,7 +295,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
     }
 
     const id = `moss_chunk_${ci}`;
-    mossChunks.push({ id, obj: chunk, origPos: chunk.position.clone(), origQuat: chunk.quaternion.clone(), r: cs.r });
+    mossChunks.push({ id, obj: chunk, sprigs, origPos: chunk.position.clone(), origQuat: chunk.quaternion.clone(), r: cs.r });
     propItems.push({
       id,
       kind: 'moss',
@@ -552,6 +552,9 @@ export function buildFlora(worldRoot, textures, hardscape) {
       if (mossBindings && mossBindings.length > 0) {
         photoMossBindings.length = 0;
         photoMossGroup.clear();
+        for (const mc of mossChunks) {
+          if (mc.sprigs) mc.sprigs.visible = false;
+        }
         for (const mb of mossBindings) {
           mb.inst.frustumCulled = false;
           photoMossGroup.add(mb.inst);

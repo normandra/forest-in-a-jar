@@ -344,9 +344,10 @@ export class PhotorealismLoader {
   }
 
   async loadPhotogrammetryModels(onStep = null) {
-    const rng = createRng(9124);
+    const rockRng = createRng(9124);
+    const mossRng = createRng(9421);
     const loaders = [
-      this._loadRocks(rng).then((ok) => {
+      this._loadRocks(rockRng).then((ok) => {
         if (ok) this.status.loadedModels++;
         else this.status.failed.push('model:rock_moss_set_01');
         onStep?.();
@@ -356,7 +357,7 @@ export class PhotorealismLoader {
         else this.status.failed.push('model:dry_branches_medium_01');
         onStep?.();
       }),
-      this._loadMoss(rng).then((ok) => {
+      this._loadMoss(mossRng).then((ok) => {
         if (ok) this.status.loadedModels++;
         else this.status.failed.push('model:moss_01');
         onStep?.();
@@ -580,7 +581,7 @@ export class PhotorealismLoader {
         const items = [];
 
         for (let i = 0; i < perVariant; i++) {
-          const chunkIdx = Math.floor(rng() * chunks.length);
+          const chunkIdx = (i + v * 7) % chunks.length;
           const ch = chunks[chunkIdx];
           const ang = rng() * Math.PI * 2;
           const rOff = Math.sqrt(rng()) * (ch.r * 0.90);
@@ -637,8 +638,8 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.30, z: -0.32, dim: 1.56, sx: 0.84, sy: 2.28, yaw: 0.52, tilt: 0.20 },
-        { x: 0.24, z: -0.34, dim: 1.60, sx: 0.86, sy: 2.32, yaw: 2.05, tilt: 0.22 },
+        { x: -0.32, z: -0.32, dim: 1.58, sx: 0.84, sy: 2.30, yaw: 0.44, tilt: 0.24 },
+        { x: 0.26, z: -0.34, dim: 1.62, sx: 0.86, sy: 2.34, yaw: 2.15, tilt: 0.26 },
         { x: 0.06, z: -0.38, dim: 1.44, sx: 0.78, sy: 2.04, yaw: 1.32, tilt: 0.14 },
         { x: -0.48, z: 0.02, dim: 0.96, sx: 0.76, sy: 1.34, yaw: 4.45, tilt: 0.14 },
         { x: 0.48, z: -0.02, dim: 0.94, sx: 0.76, sy: 1.30, yaw: 3.18, tilt: 0.12 },
@@ -703,9 +704,9 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.48, z: -0.02, dim: 0.48, yaw: 0.55, pitch: 0.05 },
-        { x: 0.48, z: -0.04, dim: 0.46, yaw: 2.35, pitch: 0.06 },
-        { x: -0.36, z: -0.20, dim: 0.45, yaw: 4.2, pitch: 0.05 },
+        { x: -0.48, z: -0.02, dim: 0.42, yaw: 0.55, pitch: 0.05 },
+        { x: 0.48, z: -0.04, dim: 0.40, yaw: 2.35, pitch: 0.06 },
+        { x: -0.36, z: -0.20, dim: 0.40, yaw: 4.2, pitch: 0.05 },
       ];
       const calathea = [];
       const mats = [];

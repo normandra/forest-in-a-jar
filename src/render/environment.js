@@ -207,8 +207,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       varying vec3 vViewDir;
       varying vec2 vUv;
       void main() {
-        float edgeFade = pow(max(0.0001, abs(dot(vNormalW, vViewDir))), 1.7);
-        float verticalFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+        float edgeFade = pow(max(0.0001, abs(dot(vNormalW, vViewDir))), 3.4);
+        float verticalFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.25, vUv.y);
         gl_FragColor = vec4(uColor, uOpacity * edgeFade * verticalFade);
       }
     `,
@@ -236,9 +236,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   const moteMat = new THREE.PointsMaterial({
     color: 0xdff5ff,
     map: textures.particleSprite,
-    size: 0.024,
+    size: 0.016,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.12,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -328,14 +328,14 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         sunLight.intensity = 0.35 + dayVis * 0.4;
         growSpot.intensity = dayVis * 5.2;
         beamUniforms.uColor.value.setHex(0xffc9f4);
-        beamUniforms.uOpacity.value = dayVis * 0.045;
+        beamUniforms.uOpacity.value = dayVis * 0.028;
       } else {
         growSpot.intensity = 0;
         sunLight.intensity = 0.32 + dayVis * 2.85;
         const lowSunMix = Math.max(0, 1 - Math.abs(el - 0.18) * 1.4);
         sunLight.color.copy(sunDayColor).lerp(sunDuskColor, lowSunMix * 0.55);
         beamUniforms.uColor.value.copy(sunLight.color);
-        beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.045;
+        beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.016;
       }
 
       beamMesh.position.set(
@@ -383,7 +383,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         if (arr[idx + 1] < 0.92) arr[idx + 1] = 2.38;
       }
       posAttr.needsUpdate = true;
-      moteMat.opacity = 0.06 + (simState.relativeHumidityPct / 100) * 0.22;
+      moteMat.opacity = 0.03 + (simState.relativeHumidityPct / 100) * 0.10;
     },
   };
 }

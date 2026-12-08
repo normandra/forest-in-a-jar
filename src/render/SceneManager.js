@@ -17,8 +17,8 @@ import { SoundFX } from './SoundFX.js';
 export const CAMERA_PRESETS = {
   hero: {
     label: 'Hero Jar',
-    pos: [0.26, 1.80, 6.65],
-    target: [0, 1.38, 0],
+    pos: [0.30, 1.88, 7.25],
+    target: [0.02, 1.44, 0],
   },
   moss: {
     label: 'Macro Moss',

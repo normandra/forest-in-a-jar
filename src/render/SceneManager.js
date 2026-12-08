@@ -393,6 +393,10 @@ export class SceneManager {
     this.mistPoints.geometry.attributes.position.needsUpdate = true;
   }
 
+  triggerMistEffect() {
+    this.triggerMistSpray();
+  }
+
   resize() {
     const w = Math.max(1, this.container.clientWidth || window.innerWidth);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);

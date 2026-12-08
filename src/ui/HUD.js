@@ -134,7 +134,7 @@ export class ObservatoryHUD {
 
     document.getElementById('btn-mist').addEventListener('click', () => {
       this.engine.mist(18.0);
-      this.sceneManager.triggerMistEffect();
+      this.sceneManager.triggerMistSpray();
     });
 
     document.getElementById('btn-springtails').addEventListener('click', () => {

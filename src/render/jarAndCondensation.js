@@ -231,8 +231,8 @@ class CondensationSimulator {
       data[p] = 228;
       data[p + 1] = 242;
       data[p + 2] = 238;
-      // Whisper-subtle translucent mist veil (max alpha ~0.055 so close-ups show sharp droplets, not haze smears)
-      data[p + 3] = Math.round(f * 14);
+      // Subtle humid cool-wall condensation veil (max alpha ~0.082 so close-ups stay crisp)
+      data[p + 3] = Math.round(f * 21);
     }
     this.mistCtx.putImageData(this.mistImg, 0, 0);
     this.mistTexture.needsUpdate = true;
@@ -540,7 +540,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     if (Math.abs(cNorm.getY(i)) > 0.65) {
       corkUv.setXY(i, cPos.getX(i) * 0.68 + 0.5, cPos.getZ(i) * 0.68 + 0.5);
     }
-    const aoT = py < 0.04 ? Math.max(0.58, 0.58 + Math.max(0, (py + 0.17) / 0.21) * 0.42) : 1.0;
+    const aoT = py < 0.05 ? Math.max(0.42, 0.42 + Math.max(0, (py + 0.17) / 0.22) * 0.58) : 1.0;
     corkCol[i * 3] = aoT;
     corkCol[i * 3 + 1] = aoT;
     corkCol[i * 3 + 2] = aoT;
@@ -725,7 +725,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
           lookTarget.set(x * 2, d.y, z * 2);
           dummy.lookAt(lookTarget);
           const stretch = d.vy > 0.015 ? 1.0 + Math.min(0.65, d.vy * 1.8) : 1.0;
-          dummy.scale.set(d.r, d.r * stretch, d.r * 0.58);
+          dummy.scale.set(d.r * 1.22, d.r * 1.22 * stretch, d.r * 0.72);
           dummy.updateMatrix();
           dropMesh.setMatrixAt(i, dummy.matrix);
         }

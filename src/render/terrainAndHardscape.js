@@ -630,7 +630,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
             }
           }
           const depthFactor = granular.insideJar[i]
-            ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.30) * 0.55))
+            ? Math.max(0.54, Math.min(1.0, 0.64 + (granular.py[i] - 0.30) * 0.68))
             : 0.92;
           const peatTop = granular.insideJar[i] && granular.py[i] > 0.72
             ? Math.min(1, (granular.py[i] - 0.72) / 0.14)

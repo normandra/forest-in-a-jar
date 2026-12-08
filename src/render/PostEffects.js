@@ -259,8 +259,12 @@ export class PostEffects {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(savedCamQuat);
     const focalTarget = this._lastFocusTarget ? this._lastFocusTarget.clone() : target;
     const focusDist = Math.max(1.0, savedCamPos.distanceTo(focalTarget));
-    const apertureR = 0.038 * Math.min(1.25, focusDist / 5.4);
-    const lightJitterR = 0.65;
+    const apertureR = 0.068 * Math.min(1.25, focusDist / 5.4);
+    const lightJitterR = 0.72;
+    const fullW = glCanvas.clientWidth || w;
+    const fullH = glCanvas.clientHeight || h;
+    const srgbToLin = new Float32Array(256);
+    for (let i = 0; i < 256; i++) srgbToLin[i] = Math.pow(i / 255, 2.2);
 
     const flushPreview = (count, emitDataUrl) => {
       const inv = 1 / count;
@@ -269,9 +273,9 @@ export class PostEffects {
       for (let p = 0; p < len; p++) {
         const i3 = p * 3;
         const i4 = p * 4;
-        d[i4] = Math.min(255, Math.round(accum[i3] * inv));
-        d[i4 + 1] = Math.min(255, Math.round(accum[i3 + 1] * inv));
-        d[i4 + 2] = Math.min(255, Math.round(accum[i3 + 2] * inv));
+        d[i4] = Math.min(255, Math.round(Math.pow(Math.max(0, accum[i3] * inv), 1 / 2.2) * 255));
+        d[i4 + 1] = Math.min(255, Math.round(Math.pow(Math.max(0, accum[i3 + 1] * inv), 1 / 2.2) * 255));
+        d[i4 + 2] = Math.min(255, Math.round(Math.pow(Math.max(0, accum[i3 + 2] * inv), 1 / 2.2) * 255));
         d[i4 + 3] = 255;
       }
       oCtx.putImageData(outImg, 0, 0);
@@ -286,6 +290,10 @@ export class PostEffects {
         const rad = Math.sqrt((k + 0.5) / samples);
         const ox = Math.cos(theta) * rad;
         const oy = Math.sin(theta) * rad;
+
+        const jx = (((k * 0.7548776662) % 1) - 0.5) * 0.9;
+        const jy = (((k * 0.5698402909) % 1) - 0.5) * 0.9;
+        this.camera.setViewOffset(fullW, fullH, jx, jy, fullW, fullH);
 
         this.camera.position
           .copy(savedCamPos)
@@ -309,9 +317,9 @@ export class PostEffects {
         for (let p = 0; p < w * h; p++) {
           const i3 = p * 3;
           const i4 = p * 4;
-          accum[i3] += px[i4];
-          accum[i3 + 1] += px[i4 + 1];
-          accum[i3 + 2] += px[i4 + 2];
+          accum[i3] += srgbToLin[px[i4]];
+          accum[i3 + 1] += srgbToLin[px[i4 + 1]];
+          accum[i3 + 2] += srgbToLin[px[i4 + 2]];
         }
 
         const stepNum = k + 1;
@@ -322,6 +330,8 @@ export class PostEffects {
         }
       }
     } finally {
+      this.camera.clearViewOffset();
+      this.camera.updateProjectionMatrix();
       this.camera.position.copy(savedCamPos);
       this.camera.quaternion.copy(savedCamQuat);
       this.camera.updateMatrixWorld();

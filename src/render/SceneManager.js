@@ -167,8 +167,11 @@ export class SceneManager {
             this._hooks.onStartle?.(0.75);
           }
         },
-        getPlayableTargets: () =>
-          [
+        getPlayableTargets: () => {
+          const hasTableDebris =
+            this.physics.glassState === 'shattered' ||
+            (this.physics.granular?.stats?.soilFillFrac ?? 1) < 0.98;
+          return [
             ...(this.hardscape.granularMeshes || []),
             ...this.flora.mossChunks.map((m) => m.obj),
             this.hardscape.photoRockGroup,
@@ -179,8 +182,9 @@ export class SceneManager {
             this.flora.photoCalatheaGroup,
             ...(this.glassFracture.shardMeshes || []),
             this.jar.corkGroup,
-            this.env.tableMesh,
-          ].filter(Boolean),
+            hasTableDebris ? this.env.tableMesh : null,
+          ].filter(Boolean);
+        },
       },
     });
 

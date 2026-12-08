@@ -250,6 +250,43 @@ function assertFinitePhysics(phys) {
     `sampleSoilY(0,0) ignores overhead wood prop and returns true soil height (y=${soilOnlyY.toFixed(3)})`
   );
   gw.unregisterProp('test_overhead_wood');
+
+  // Verify capillary moisture gradient & sprayMoisture() response
+  let botSum = 0;
+  let botN = 0;
+  let topSum = 0;
+  let topN = 0;
+  let allMoistureFinite = true;
+  for (let i = 0; i < gw.maxGrains; i++) {
+    if (!gw.active[i]) continue;
+    const m = gw.moisture[i];
+    if (!Number.isFinite(m) || m < 0 || m > 1) allMoistureFinite = false;
+    if (gw.insideJar[i] && gw.py[i] < 0.22) {
+      botSum += m;
+      botN++;
+    } else if (gw.insideJar[i] && gw.py[i] > 0.65) {
+      topSum += m;
+      topN++;
+    }
+  }
+  const botAvg = botSum / Math.max(1, botN);
+  const topAvgBefore = topSum / Math.max(1, topN);
+  assert(
+    allMoistureFinite && botAvg > topAvgBefore,
+    `Capillary moisture gradient active (bot=${botAvg.toFixed(3)} > top=${topAvgBefore.toFixed(3)})`
+  );
+  gw.sprayMoisture(0.32);
+  let topSumAfter = 0;
+  for (let i = 0; i < gw.maxGrains; i++) {
+    if (gw.active[i] && gw.insideJar[i] && gw.py[i] > 0.65) {
+      topSumAfter += gw.moisture[i];
+    }
+  }
+  const topAvgAfter = topSumAfter / Math.max(1, topN);
+  assert(
+    topAvgAfter > topAvgBefore + 0.08 && topAvgAfter <= 0.99,
+    `sprayMoisture(0.32) darkens/wets top soil (${topAvgBefore.toFixed(3)} -> ${topAvgAfter.toFixed(3)})`
+  );
 }
 
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

@@ -169,6 +169,7 @@ export class GranularWorld {
     this.active = new Uint8Array(this.maxGrains);
     this.sleeping = new Uint8Array(this.maxGrains);
     this.sleepTimer = new Float32Array(this.maxGrains);
+    this.moisture = new Float32Array(this.maxGrains);
 
     // Spatial hash acceleration buffers
     this._head = new Int32Array(HASH_SIZE);
@@ -296,6 +297,15 @@ export class GranularWorld {
         this.kind[i] = kindId;
         this.insideJar[i] = 1;
         this.active[i] = 1;
+        if (kindId === GRAIN_LECA) {
+          this.moisture[i] = 0.90 + this._rand() * 0.08;
+        } else if (kindId === GRAIN_CHARCOAL) {
+          this.moisture[i] = 0.78 + this._rand() * 0.08;
+        } else if (kindId === GRAIN_HUMUS) {
+          this.moisture[i] = clamp(0.76 - (y - 0.30) * 0.34 + (this._rand() - 0.5) * 0.12, 0.38, 0.88);
+        } else {
+          this.moisture[i] = 0.50 + this._rand() * 0.15;
+        }
       }
     };
 
@@ -570,6 +580,7 @@ export class GranularWorld {
     this.active[slot] = 1;
     this.sleeping[slot] = 0;
     this.sleepTimer[slot] = 0;
+    this.moisture[slot] = 0.18;
     this.wakeNear(wx, wy, wz, 0.35);
 
     return {
@@ -655,6 +666,17 @@ export class GranularWorld {
 
     this._pokeWakeTimer = 0.45;
     return hitCount;
+  }
+
+  /**
+   * Mists the upper soil horizon inside the jar, boosting moisture & cohesive capillary bridges.
+   */
+  sprayMoisture(amount = 0.30) {
+    for (let i = 0; i < this.maxGrains; i++) {
+      if (!this.active[i] || !this.insideJar[i] || this.py[i] <= 0.58) continue;
+      const topW = clamp((this.py[i] - 0.58) / 0.28, 0.15, 1.0);
+      this.moisture[i] = clamp(this.moisture[i] + amount * topW, 0.05, 0.98);
+    }
   }
 
   /**
@@ -845,6 +867,21 @@ export class GranularWorld {
     }
     const allowSleep = !jarMoving && this._pokeWakeTimer <= 0;
 
+    // Capillary wicking from bottom water table & gradual air drying outside jar
+    for (let i = 0; i < this.maxGrains; i++) {
+      if (!this.active[i]) continue;
+      if (intact && this.insideJar[i]) {
+        if (this.py[i] < 0.22) {
+          this.moisture[i] += (0.95 - this.moisture[i]) * Math.min(1, dt * 0.6);
+        } else {
+          const targetM = clamp(wetness * (1.12 - (this.py[i] - 0.22) * 0.34), 0.08, 0.96);
+          this.moisture[i] += (targetM - this.moisture[i]) * Math.min(1, dt * 0.18);
+        }
+      } else {
+        this.moisture[i] += (0.16 - this.moisture[i]) * Math.min(1, dt * 0.04);
+      }
+    }
+
     for (let stepIdx = 0; stepIdx < subSteps; stepIdx++) {
       // 1. Predict grain positions under gravity + jar transport carry
       for (let i = 0; i < this.maxGrains; i++) {
@@ -963,6 +1000,8 @@ export class GranularWorld {
                       const wSum = im1 + im2 || 1;
                       const w1 = im1 / wSum;
                       const w2 = im2 / wSum;
+                      const mPair = 0.5 * (this.moisture[i] + this.moisture[j]);
+                      const capBridge = 4.0 * mPair * (1.0 - mPair);
 
                       if (d < minDist) {
                         const pen = minDist - d;
@@ -980,11 +1019,15 @@ export class GranularWorld {
                         this.py[j] += ny * corr * w2;
                         this.pz[j] += nz * corr * w2;
 
-                        // Tangential static/kinetic Coulomb friction damping (high angle of repose for dirt)
+                        const mDiff = (this.moisture[j] - this.moisture[i]) * 0.035;
+                        this.moisture[i] += mDiff;
+                        this.moisture[j] -= mDiff;
+
+                        // Moisture-coupled Coulomb friction (parabolic capillary bridge peaks at damp moisture ~0.5)
                         const fric =
                           k1 === GRAIN_LECA && this.kind[j] === GRAIN_LECA
                             ? 0.42
-                            : 0.88;
+                            : clamp(0.56 + 0.38 * capBridge + 0.08 * mPair, 0.52, 0.96);
                         const rvx = (this.px[j] - this.prevX[j]) - (this.px[i] - this.prevX[i]);
                         const rvy = (this.py[j] - this.prevY[j]) - (this.py[i] - this.prevY[i]);
                         const rvz = (this.pz[j] - this.prevZ[j]) - (this.pz[i] - this.prevZ[i]);
@@ -1005,7 +1048,8 @@ export class GranularWorld {
                         (this.kind[j] === GRAIN_HUMUS || this.kind[j] === GRAIN_CHARCOAL)
                       ) {
                         // Gentle wet capillary cohesion while flowing/tilting/poking (never oscillates at rest)
-                        const pull = Math.min(0.0025, (d - minDist) * cohFactor);
+                        const pairCoh = 0.02 + 0.115 * capBridge;
+                        const pull = Math.min(0.0028, (d - minDist) * pairCoh);
                         this.px[i] += nx * pull * w1;
                         this.py[i] += ny * pull * w1;
                         this.pz[i] += nz * pull * w1;

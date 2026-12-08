@@ -387,6 +387,8 @@ export class SceneManager {
   }
 
   triggerMistSpray() {
+    this.physics?.granular?.sprayMoisture?.(0.32);
+    this.hardscape?.syncFromGranular?.(this.physics.granular, null);
     this.mistTimer = 1.6;
     this.mistPoints.visible = true;
     const pos = this.mistPos;

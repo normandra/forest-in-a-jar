@@ -424,7 +424,7 @@ export class PhotorealismLoader {
         const src = meshes[meshOrder[i] % meshes.length];
         const rockMats = [];
         const rock = buildNormalizedNode(src, gs.dim, rockMats, i === 0);
-        const tint = i === 0 ? 0xe0e8ee : 0xc6cec8;
+        const tint = i === 0 ? 0xa6b5c2 : 0xc2cac4;
         for (const m of rockMats) {
           if (m.color) m.color.multiply(new THREE.Color(tint));
           if (!mats.includes(m)) mats.push(m);
@@ -446,7 +446,7 @@ export class PhotorealismLoader {
         clampInsideJar(rock, 0.72, 1.85);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        const embed = i === 0 ? 0.18 : 0.14;
+        const embed = i === 0 ? 0.22 : 0.14;
         rock.position.y += (soilY - embed) - box.min.y;
 
         this.onRegisterProp?.({
@@ -596,11 +596,11 @@ export class PhotorealismLoader {
           const wz = ch.obj.position.z + lz;
           const distLeft2 = (wx + 0.38) * (wx + 0.38) + (wz - 0.20) * (wz - 0.20);
           const distRight2 = (wx - 0.42) * (wx - 0.42) + (wz - 0.14) * (wz - 0.14);
-          const distCollar2 = (wx - 0.05) * (wx - 0.05) + (wz - 0.18) * (wz - 0.18);
+          const distCollar2 = (wx - 0.05) * (wx - 0.05) + (wz - 0.20) * (wz - 0.20);
           const moundLift =
             0.055 * Math.exp(-distLeft2 / 0.14) +
             0.045 * Math.exp(-distRight2 / 0.14) +
-            0.018 * Math.exp(-distCollar2 / 0.09);
+            0.036 * Math.exp(-distCollar2 / 0.09);
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
           const ly = Math.max(-0.01, domeFrac * ch.r * 0.36 + moundLift - 0.012);
 

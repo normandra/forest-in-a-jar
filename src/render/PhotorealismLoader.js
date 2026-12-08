@@ -28,7 +28,7 @@ export const HDRI_PRESETS = {
   windowStudio: {
     label: 'Sunlit Loft Window',
     url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/brown_photostudio_02_1k.hdr',
-    fogDay: 0x3b352f,
+    fogDay: 0x4a443f,
     fogNight: 0x151311,
   },
   forest: {

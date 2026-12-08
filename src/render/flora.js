@@ -176,6 +176,50 @@ function createFallenLeafGeometry() {
   return geo;
 }
 
+function createFiddleheadGeometry() {
+  const pts = [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0.055, 0.002),
+    new THREE.Vector3(0, 0.105, 0.008),
+  ];
+  const turns = 1.35;
+  const spiralSteps = 10;
+  for (let k = 0; k <= spiralSteps; k++) {
+    const t = k / spiralSteps;
+    const theta = t * Math.PI * 2 * turns;
+    const rad = 0.022 * (1 - t * 0.77);
+    pts.push(
+      new THREE.Vector3(
+        0,
+        0.118 + Math.sin(theta) * rad,
+        0.022 - Math.cos(theta) * rad
+      )
+    );
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const tubSegs = 22;
+  const radSegs = 5;
+  const geo = new THREE.TubeGeometry(curve, tubSegs, 0.0046, radSegs, false);
+  const pos = geo.attributes.position;
+  const ringVerts = radSegs + 1;
+  for (let ring = 0; ring <= tubSegs; ring++) {
+    const t = ring / tubSegs;
+    const center = curve.getPointAt(t);
+    const taper = 1.0 - 0.62 * Math.pow(t, 1.35);
+    const startIdx = ring * ringVerts;
+    for (let j = 0; j < ringVerts; j++) {
+      const idx = startIdx + j;
+      if (idx >= pos.count) break;
+      const vx = pos.getX(idx) - center.x;
+      const vy = pos.getY(idx) - center.y;
+      const vz = pos.getZ(idx) - center.z;
+      pos.setXYZ(idx, center.x + vx * taper, center.y + vy * taper, center.z + vz * taper);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * Builds unified world-space botanical flora:
  * - 16 live physical moss sod-chunks (with root-wad base, velvet tufts, sporophytes, mushrooms, & bound 3D moss_01 fronds)
@@ -266,6 +310,13 @@ export function buildFlora(worldRoot, textures, hardscape) {
         envMapIntensity: 0.25,
       })
   );
+  const fiddleGeo = createFiddleheadGeometry();
+  const fiddleMat = createSubsurfaceFoliageMaterial({
+    color: 0x8ad042,
+    roughness: 0.52,
+    emissive: new THREE.Color(0x1f4c10),
+    emissiveIntensity: 0.14,
+  });
   const dewGeo = new THREE.SphereGeometry(0.0038, 10, 8);
   const dewUniforms = {
     uSunDir: { value: new THREE.Vector3(0.45, 0.78, 0.35).normalize() },
@@ -401,6 +452,22 @@ export function buildFlora(worldRoot, textures, hardscape) {
       mCp.position.set(0.02, cs.r * 0.25 + 0.072 * 0.85, -0.02);
       mCp.castShadow = true;
       chunk.add(mSt, mCp);
+    }
+
+    // Unfurling woodland fern fiddlehead croziers attached directly to live moss sod chunks
+    if (ci === 4 || ci === 7 || ci === 9 || ci === 23) {
+      const fidCount = ci === 7 || ci === 23 ? 2 : 1;
+      for (let fi = 0; fi < fidCount; fi++) {
+        const fa = rng() * Math.PI * 2;
+        const fr = 0.015 + rng() * cs.r * 0.28;
+        const fid = new THREE.Mesh(fiddleGeo, fiddleMat);
+        fid.position.set(Math.cos(fa) * fr, cs.r * 0.18, Math.sin(fa) * fr);
+        fid.rotation.set(0.12 + rng() * 0.12, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
+        fid.scale.setScalar(0.85 + rng() * 0.30);
+        fid.castShadow = true;
+        fid.receiveShadow = true;
+        chunk.add(fid);
+      }
     }
 
     // Curled dried fallen woodland leaves bound physically to live moss sod-chunks

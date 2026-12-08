@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.Fog(0x3b352f, 8.2, 19.5);
+  scene.fog = new THREE.Fog(0x4a443f, 8.8, 19.2);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -265,7 +265,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const bgDay = new THREE.Color(0x182220);
   const bgNight = new THREE.Color(0x0c1317);
-  const fogDayColor = new THREE.Color(0x3a3430);
+  const fogDayColor = new THREE.Color(0x4a443f);
   const fogNightColor = new THREE.Color(0x151312);
   const sunDayColor = new THREE.Color(0xfff1d6);
   const sunDuskColor = new THREE.Color(0xffb47a);

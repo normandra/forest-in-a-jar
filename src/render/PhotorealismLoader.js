@@ -756,18 +756,18 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.32, z: -0.32, dim: 1.58, sx: 0.84, sy: 2.30, yaw: 0.44, tilt: 0.24 },
-        { x: 0.26, z: -0.34, dim: 1.62, sx: 0.86, sy: 2.34, yaw: 2.15, tilt: 0.26 },
-        { x: 0.06, z: -0.38, dim: 1.44, sx: 0.78, sy: 2.04, yaw: 1.32, tilt: 0.14 },
-        { x: -0.48, z: 0.02, dim: 0.96, sx: 0.76, sy: 1.34, yaw: 4.45, tilt: 0.14 },
-        { x: 0.48, z: -0.02, dim: 0.94, sx: 0.76, sy: 1.30, yaw: 3.18, tilt: 0.12 },
-        { x: 0.34, z: -0.22, dim: 0.88, sx: 0.74, sy: 1.24, yaw: 5.15, tilt: 0.10 },
+        { x: -0.32, z: -0.30, dim: 1.62, sx: 0.96, sy: 2.04, yaw: 0.44, tilt: 0.24 },
+        { x: 0.26, z: -0.32, dim: 1.66, sx: 0.98, sy: 2.08, yaw: 2.15, tilt: 0.25 },
+        { x: 0.05, z: -0.38, dim: 1.50, sx: 0.92, sy: 1.88, yaw: 1.32, tilt: 0.16 },
+        { x: -0.46, z: 0.02, dim: 1.02, sx: 0.88, sy: 1.42, yaw: 4.45, tilt: 0.16 },
+        { x: 0.46, z: -0.02, dim: 1.00, sx: 0.88, sy: 1.38, yaw: 3.18, tilt: 0.15 },
+        { x: 0.34, z: -0.22, dim: 0.94, sx: 0.86, sy: 1.32, yaw: 5.15, tilt: 0.14 },
       ];
       const ferns = [];
       const mats = [];
       const gw = this.physics?.granular;
 
-      const fernTints = [0x9ad468, 0x8cc85c, 0x6ea84c, 0x78b454, 0xa8dc72, 0x7cb858];
+      const fernTints = [0xa8de6c, 0x76b24c, 0x8cc85c, 0x98d464, 0x5f983d, 0x6ca446];
       const fernRough = [0.46, 0.50, 0.54, 0.52, 0.44, 0.48];
 
       for (let i = 0; i < placements.length; i++) {
@@ -781,7 +781,7 @@ export class PhotorealismLoader {
           m.emissiveIntensity = 0.06;
           m.roughness = fernRough[i % fernRough.length];
           m.envMapIntensity = 0.52;
-          if (this.flora?.sssUniforms) applyBotanicalSSS(m, this.flora.sssUniforms, 0xa4e646, 1.24);
+          if (this.flora?.sssUniforms) applyBotanicalSSS(m, this.flora.sssUniforms, 0xaef04c, 1.35);
           if (!mats.includes(m)) mats.push(m);
         }
         fernObj.scale.set(pl.sx, pl.sy, pl.sx);

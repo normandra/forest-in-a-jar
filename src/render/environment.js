@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.Fog(0x4a443f, 9.8, 22.0);
+  scene.fog = new THREE.Fog(0x4a443f, 8.8, 19.2);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -345,12 +345,12 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         scene.fog.color.copy(fogDayColor);
       }
       scene.environment = nextEnvRT.texture;
-      if (scene.environmentRotation) scene.environmentRotation.set(0, -1.05, 0);
+      if (scene.environmentRotation) scene.environmentRotation.set(0, preset?.envRotY ?? -1.05, 0);
       if (nextBgTex) {
         scene.background = nextBgTex;
-        if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.85, 0);
-        scene.backgroundBlurriness = 0.22;
-        scene.backgroundIntensity = 0.28;
+        if (scene.backgroundRotation) scene.backgroundRotation.set(0, preset?.bgRotY ?? -1.85, 0);
+        scene.backgroundBlurriness = 0.34;
+        scene.backgroundIntensity = 0.22;
       }
     },
     update(simState, dtReal) {
@@ -415,7 +415,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       }
       if (hasHdriEnv) {
         scene.environmentIntensity = 0.58 + dayVis * 0.40;
-        scene.backgroundIntensity = 0.08 + dayVis * 0.22;
+        scene.backgroundIntensity = 0.06 + dayVis * 0.16;
       } else {
         scene.environmentIntensity = 0.56 + dayVis * 0.40;
         if (scene.background && scene.background.isColor) {

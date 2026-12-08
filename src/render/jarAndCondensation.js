@@ -58,15 +58,15 @@ class CondensationSimulator {
     // Seed initial droplets: lower sweat-band micro-beads, curved shoulder beads & upper clustered patches
     this.droplets = [];
     const initCount = Math.round(this.maxDrops * 0.68);
-    const patchCenters = [0.14, 0.58, 0.86];
+    const patchCenters = [0.12, 0.56, 0.86];
     for (let i = 0; i < initCount; i++) {
       const bandSlot = i % 9;
       let u = Math.random();
       if (bandSlot < 4) {
         this.droplets.push({
           u,
-          y: 0.80 + Math.random() * 0.82,
-          r: 0.0020 + Math.random() * 0.0065,
+          y: 0.80 + Math.random() * 0.65,
+          r: 0.0024 + Math.random() * 0.0072,
           vy: 0,
         });
       } else if (bandSlot === 4) {
@@ -84,7 +84,7 @@ class CondensationSimulator {
         this.droplets.push({
           u,
           y: 0.84 + Math.random() * 1.62,
-          r: 0.0022 + Math.random() * 0.0085,
+          r: 0.0026 + Math.random() * 0.0092,
           vy: 0,
         });
       }
@@ -267,7 +267,7 @@ class CondensationSimulator {
       data[p + 1] = 242;
       data[p + 2] = 238;
       // Subtle cool-wall micro-fog patches with clear sunlit front window and gravity drip streaks
-      data[p + 3] = Math.round(Math.pow(f, 1.15) * 44);
+      data[p + 3] = Math.round(Math.pow(f, 1.15) * 58);
     }
     this.mistCtx.putImageData(this.mistImg, 0, 0);
     this.mistTexture.needsUpdate = true;

@@ -312,10 +312,10 @@ export function buildFlora(worldRoot, textures, hardscape) {
   );
   const fiddleGeo = createFiddleheadGeometry();
   const fiddleMat = createSubsurfaceFoliageMaterial({
-    color: 0x8ad042,
-    roughness: 0.52,
-    emissive: new THREE.Color(0x1f4c10),
-    emissiveIntensity: 0.14,
+    color: 0xaee64a,
+    roughness: 0.44,
+    emissive: new THREE.Color(0x3a7412),
+    emissiveIntensity: 0.28,
   });
   const dewGeo = new THREE.SphereGeometry(0.0038, 10, 8);
   const dewUniforms = {

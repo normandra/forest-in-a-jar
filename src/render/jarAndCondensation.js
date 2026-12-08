@@ -65,7 +65,7 @@ class CondensationSimulator {
       if (bandSlot < 4) {
         this.droplets.push({
           u,
-          y: 0.92 + Math.random() * 0.78,
+          y: 0.80 + Math.random() * 0.82,
           r: 0.0020 + Math.random() * 0.0065,
           vy: 0,
         });
@@ -83,7 +83,7 @@ class CondensationSimulator {
         }
         this.droplets.push({
           u,
-          y: 0.96 + Math.random() * 1.50,
+          y: 0.84 + Math.random() * 1.62,
           r: 0.0022 + Math.random() * 0.0085,
           vy: 0,
         });
@@ -158,7 +158,7 @@ class CondensationSimulator {
     if (condNorm > 0.12 && this.droplets.length < this.maxDrops && Math.random() < condNorm * 0.7) {
       this.droplets.push({
         u: Math.random(),
-        y: 1.0 + Math.random() * 1.50,
+        y: 0.84 + Math.random() * 1.64,
         r: 0.005 + Math.random() * 0.005,
         vy: 0,
       });
@@ -167,7 +167,7 @@ class CondensationSimulator {
     for (let i = this.droplets.length - 1; i >= 0; i--) {
       const d = this.droplets[i];
       const fi = Math.max(0, Math.min(fw - 1, Math.floor(d.u * fw)));
-      const vNorm = Math.max(0, Math.min(1, 1 - (d.y - 0.92) / 1.56));
+      const vNorm = Math.max(0, Math.min(1, 1 - (d.y - 0.78) / 1.68));
       const fj = Math.max(0, Math.min(fh - 1, Math.floor(vNorm * fh)));
       const localFog = this.fog[fj * fw + fi];
 
@@ -184,7 +184,7 @@ class CondensationSimulator {
         d.u = (d.u + (Math.random() - 0.5) * 0.003 * dt * (20 + shakeMag * 18) + 1) % 1;
 
         const wi = Math.max(0, Math.min(fw - 1, Math.floor(d.u * fw)));
-        const wj = Math.max(0, Math.min(fh - 1, Math.floor((1 - (d.y - 0.92) / 1.56) * fh)));
+        const wj = Math.max(0, Math.min(fh - 1, Math.floor((1 - (d.y - 0.78) / 1.68) * fh)));
         if (wj >= 0 && wj < fh) {
           this.fog[wj * fw + wi] *= 0.04;
           if (wj > 0) this.fog[(wj - 1) * fw + wi] *= 0.22;
@@ -193,7 +193,7 @@ class CondensationSimulator {
         d.vy = 0;
       }
 
-      if (d.r < 0.0038 || d.y < 0.91) {
+      if (d.r < 0.0038 || d.y < 0.77) {
         this.droplets.splice(i, 1);
       }
     }
@@ -207,7 +207,7 @@ class CondensationSimulator {
     for (let i = 0; i < this.droplets.length; i++) {
       const d = this.droplets[i];
       const bi = Math.max(0, Math.min(gu - 1, Math.floor(d.u * gu)));
-      const bj = Math.max(0, Math.min(gy - 1, Math.floor(((d.y - 0.90) / 1.62) * gy)));
+      const bj = Math.max(0, Math.min(gy - 1, Math.floor(((d.y - 0.76) / 1.76) * gy)));
       buckets[bj * gu + bi].push(i);
     }
 
@@ -215,7 +215,7 @@ class CondensationSimulator {
       const a = this.droplets[i];
       if (!a || a.r <= 0) continue;
       const bi = Math.max(0, Math.min(gu - 1, Math.floor(a.u * gu)));
-      const bj = Math.max(0, Math.min(gy - 1, Math.floor(((a.y - 0.90) / 1.62) * gy)));
+      const bj = Math.max(0, Math.min(gy - 1, Math.floor(((a.y - 0.76) / 1.76) * gy)));
 
       for (let dj = -1; dj <= 1; dj++) {
         const nj = bj + dj;
@@ -267,7 +267,7 @@ class CondensationSimulator {
       data[p + 1] = 242;
       data[p + 2] = 238;
       // Subtle cool-wall micro-fog patches with clear sunlit front window and gravity drip streaks
-      data[p + 3] = Math.round(Math.pow(f, 1.15) * 36);
+      data[p + 3] = Math.round(Math.pow(f, 1.15) * 44);
     }
     this.mistCtx.putImageData(this.mistImg, 0, 0);
     this.mistTexture.needsUpdate = true;
@@ -526,8 +526,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   crackGroup.renderOrder = 6;
   group.add(crackGroup);
 
-  // 2. Inner Condensation Mist Veil (strictly within straight cylindrical wall y = 0.91..2.23 so it never pokes through shoulder!)
-  const mistVeilGeo = new THREE.CylinderGeometry(1.095, 1.095, 1.32, 48, 1, true);
+  // 2. Inner Condensation Mist Veil (strictly within straight cylindrical wall y = 0.78..2.22 so it never pokes through shoulder!)
+  const mistVeilGeo = new THREE.CylinderGeometry(1.095, 1.095, 1.44, 48, 1, true);
   const mistVeilMat = new THREE.MeshBasicMaterial({
     map: condensationSim.mistTexture,
     transparent: true,
@@ -535,7 +535,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     side: THREE.FrontSide,
   });
   const mistVeilMesh = new THREE.Mesh(mistVeilGeo, mistVeilMat);
-  mistVeilMesh.position.y = 1.57;
+  mistVeilMesh.position.y = 1.50;
   mistVeilMesh.renderOrder = 4;
   group.add(mistVeilMesh);
 

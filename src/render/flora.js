@@ -258,6 +258,47 @@ export function buildFlora(worldRoot, textures, hardscape) {
         envMapIntensity: 0.25,
       })
   );
+  const dewGeo = new THREE.SphereGeometry(0.0038, 10, 8);
+  const dewUniforms = {
+    uSunDir: { value: new THREE.Vector3(0.45, 0.78, 0.35).normalize() },
+    uDewVis: { value: 0.75 },
+  };
+  const dewMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    uniforms: dewUniforms,
+    vertexShader: `
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDirW = normalize(cameraPosition - worldPos.xyz + vec3(1e-5));
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uSunDir;
+      uniform float uDewVis;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vec3 N = normalize(vNormalW + vec3(1e-5));
+        vec3 V = normalize(vViewDirW + vec3(1e-5));
+        vec3 L = normalize(uSunDir + vec3(1e-5));
+        float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 2.6) * 0.42;
+        float lowerCaustic = smoothstep(-0.10, -0.78, N.y) * 0.65;
+        vec3 H = normalize(L + V);
+        float spec = pow(max(0.0001, dot(N, H)), 160.0) * 1.45;
+        vec3 body = mix(vec3(0.05, 0.14, 0.08), vec3(0.76, 0.94, 0.86), clamp(fresnel + lowerCaustic * 0.7, 0.0, 1.0));
+        vec3 col = body + vec3(1.0, 0.99, 0.94) * spec;
+        float alpha = clamp((fresnel * 0.32 + lowerCaustic * 0.28 + spec * 0.90) * uDewVis, 0.0, 0.88);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
 
   for (let ci = 0; ci < chunkSpecs.length; ci++) {
     const cs = chunkSpecs[ci];
@@ -353,6 +394,24 @@ export function buildFlora(worldRoot, textures, hardscape) {
         leaf.castShadow = true;
         leaf.receiveShadow = true;
         chunk.add(leaf);
+      }
+    }
+
+    // Sparkling micro-dew droplets clinging onto physical moss tips
+    if (ci % 2 === 1 || ci === 4 || ci === 10) {
+      const dewCount = 2 + (ci % 2);
+      for (let di = 0; di < dewCount; di++) {
+        const da = rng() * Math.PI * 2;
+        const dr = 0.01 + rng() * cs.r * 0.42;
+        const bead = new THREE.Mesh(dewGeo, dewMat);
+        bead.position.set(
+          Math.cos(da) * dr,
+          cs.r * (0.28 + rng() * 0.07),
+          Math.sin(da) * dr
+        );
+        bead.scale.setScalar(0.65 + rng() * 0.55);
+        bead.renderOrder = 2;
+        chunk.add(bead);
       }
     }
 
@@ -665,6 +724,10 @@ export function buildFlora(worldRoot, textures, hardscape) {
       }
 
       const parFactor = Math.min(1, simState.parUmolM2S / 220);
+      dewUniforms.uDewVis.value = Math.max(0.08, Math.min(1.0, (simState.relativeHumidityPct - 55) / 45));
+      if (sunDirWorld && sunDirWorld.lengthSq() > 1e-6) {
+        dewUniforms.uSunDir.value.copy(sunDirWorld).normalize();
+      }
       const emitStrength = 0.05 + parFactor * 0.24;
       const healthMix = Math.max(0, Math.min(1, (0.85 - simState.chlorophyllHealth) * 1.8));
       if (sunDirWorld && sunDirWorld.lengthSq() > 1e-6) {

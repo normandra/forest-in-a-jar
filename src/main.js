@@ -151,9 +151,16 @@ try {
 let lastTimeMs = performance.now();
 let elapsedRealSec = 0;
 let firstFrameRendered = false;
+let rafId = 0;
+let disposed = false;
 
 function animate(nowMs) {
-  requestAnimationFrame(animate);
+  if (disposed) return;
+  rafId = requestAnimationFrame(animate);
+  if (document.hidden) {
+    lastTimeMs = nowMs;
+    return;
+  }
   const dtReal = Math.min(0.05, Math.max(0.001, (nowMs - lastTimeMs) / 1000));
   lastTimeMs = nowMs;
   elapsedRealSec += dtReal;
@@ -173,4 +180,17 @@ function animate(nowMs) {
   }
 }
 
-requestAnimationFrame(animate);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) lastTimeMs = performance.now();
+});
+
+window.addEventListener('pagehide', () => {
+  if (disposed) return;
+  disposed = true;
+  if (rafId) cancelAnimationFrame(rafId);
+  try {
+    sceneManager?.dispose();
+  } catch (_e) {}
+});
+
+rafId = requestAnimationFrame(animate);

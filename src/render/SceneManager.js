@@ -60,10 +60,18 @@ export class SceneManager {
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: this.isMobile ? 'default' : 'high-performance',
-    });
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: this.isMobile ? 'default' : 'high-performance',
+      });
+    } catch (_primaryErr) {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
+      });
+    }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = true;

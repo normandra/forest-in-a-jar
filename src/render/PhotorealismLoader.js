@@ -434,6 +434,9 @@ export class PhotorealismLoader {
           origLocalQuat: rock.quaternion.clone(),
         });
       }
+      for (const m of mats) {
+        if (m.color) m.color.multiply(new THREE.Color(0xced4cc));
+      }
       this._registerWetMats(mats);
       this.hardscape.group.add(rockGroup);
       if (this.hardscape.proceduralRocks) this.hardscape.proceduralRocks.visible = false;
@@ -499,6 +502,9 @@ export class PhotorealismLoader {
         });
       }
 
+      for (const m of mats) {
+        if (m.color) m.color.multiply(new THREE.Color(0xb8a898));
+      }
       this._registerWetMats(mats);
       this.hardscape.group.add(woodGroup);
       if (this.hardscape.proceduralWood) this.hardscape.proceduralWood.visible = false;

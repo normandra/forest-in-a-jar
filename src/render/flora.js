@@ -309,14 +309,14 @@ export function buildFlora(worldRoot, textures, hardscape) {
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
   const fallenLeafGeo = createFallenLeafGeometry();
-  const fallenLeafMats = [0x5a3a1e, 0x6e4724, 0x49311a, 0x7a522a].map(
+  const fallenLeafMats = [0x6b4321, 0x7d4e26, 0x56381c, 0x8a5b2c].map(
     (col) =>
       new THREE.MeshStandardMaterial({
         color: col,
-        roughness: 0.86,
+        roughness: 0.56,
         metalness: 0.0,
         side: THREE.DoubleSide,
-        envMapIntensity: 0.25,
+        envMapIntensity: 0.55,
       })
   );
   const fiddleGeo = createFiddleheadGeometry();

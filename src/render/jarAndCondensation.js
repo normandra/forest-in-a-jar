@@ -371,6 +371,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     side: THREE.FrontSide,
     uniforms: {
       uRimColor: { value: new THREE.Color(0xcdeee2) },
+      uEnvScale: { value: 1.0 },
+      uGrowMix: { value: 0.0 },
     },
     vertexShader: `
       varying vec3 vNormalV;
@@ -391,6 +393,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     `,
     fragmentShader: `
       uniform vec3 uRimColor;
+      uniform float uEnvScale;
+      uniform float uGrowMix;
       varying vec3 vNormalV;
       varying vec3 vViewPos;
       varying vec3 vNormalW;
@@ -422,18 +426,26 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
 
         vec2 Rh = normalize(R.xz + vec2(1e-5));
         float cylMask = smoothstep(0.14, 0.34, vLocalY) * (1.0 - smoothstep(2.30, 2.66, vLocalY));
+        float soilFade = 0.42 + 0.58 * smoothstep(0.45, 1.25, vLocalY);
         float pitchMask = smoothstep(-0.46, -0.18, R.y) * (1.0 - smoothstep(0.32, 0.62, R.y));
-        float vertWinRight = pow(clamp(dot(Rh, normalize(vec2(0.95, 0.31))), 0.0, 1.0), 105.0) * 0.32 * cylMask * pitchMask;
-        float vertWinLeft  = pow(clamp(dot(Rh, normalize(vec2(-0.95, 0.31))), 0.0, 1.0), 80.0) * 0.24 * cylMask * pitchMask;
+        float vertWinRight = pow(clamp(dot(Rh, normalize(vec2(0.95, 0.31))), 0.0, 1.0), 165.0) * 0.30 * cylMask * pitchMask * soilFade;
+        float vertWinLeft  = pow(clamp(dot(Rh, normalize(vec2(-0.95, 0.31))), 0.0, 1.0), 125.0) * 0.22 * cylMask * pitchMask * soilFade;
         float vertMullion = 0.30 + 0.70 * smoothstep(0.025, 0.075, abs(vLocalY - 1.38));
         vertWinRight *= vertMullion;
         float lipGlint = smoothstep(2.68, 2.86, vLocalY) * pow(clamp(dot(R, normalize(vec3(0.35, 0.85, 0.42))), 0.0, 1.0), 18.0) * 0.34;
 
-        vec3 col = rimCol * fresnel
-          + vec3(1.0, 0.99, 0.95) * (band1 + vertWinRight)
-          + vec3(0.86, 0.93, 1.0) * (band2 + vertWinLeft)
-          + vec3(0.98, 0.99, 1.0) * (bandSky + lipGlint);
-        float alpha = clamp(fresnel + band1 + band2 + bandSky + lipGlint + vertWinRight + vertWinLeft, 0.0, 0.92);
+        vec3 skyTint = mix(vec3(0.98, 0.99, 1.0), vec3(1.0, 0.72, 0.92), uGrowMix * 0.75);
+        vec3 winRightTint = mix(vec3(1.0, 0.99, 0.95), vec3(0.78, 0.88, 1.0), clamp(1.0 - uEnvScale, 0.0, 1.0) * 0.65);
+        vec3 col = rimCol * fresnel * (0.48 + 0.52 * uEnvScale)
+          + winRightTint * (band1 + vertWinRight) * uEnvScale
+          + vec3(0.86, 0.93, 1.0) * (band2 + vertWinLeft) * uEnvScale
+          + skyTint * (bandSky + lipGlint) * max(uEnvScale, uGrowMix * 0.90);
+        float alpha = clamp(
+          fresnel * (0.48 + 0.52 * uEnvScale) +
+          (band1 + band2 + vertWinRight + vertWinLeft) * uEnvScale +
+          (bandSky + lipGlint) * max(uEnvScale, uGrowMix * 0.90),
+          0.0, 0.92
+        );
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -875,6 +887,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       }
       const dayVis = Math.max(0.0, Math.min(1.0, (simState.parUmolM2S || 0) / 260.0));
       dropMat.uniforms.uLightScale.value = simState.growLightMode ? 0.95 : 0.22 + dayVis * 0.88;
+      fresnelMat.uniforms.uEnvScale.value = simState.growLightMode ? 0.68 : 0.28 + dayVis * 0.72;
+      fresnelMat.uniforms.uGrowMix.value = simState.growLightMode ? 1.0 : 0.0;
       if (displayMode === 'condensation') {
         condensationSim.step(simState, dtReal, physState);
 

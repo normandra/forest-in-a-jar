@@ -78,6 +78,8 @@ export class JarInteraction {
     );
     this._pokeRing.renderOrder = 9;
     pokeGroup.add(pokeSphere, this._pokeRing);
+    this._pokeRingMat = this._pokeRing.material;
+    this._pokeScale = 1.0;
     this._pokeCursor = pokeGroup;
     this._pokeCursor.visible = false;
     this._pokeCursor.renderOrder = 9;
@@ -87,9 +89,13 @@ export class JarInteraction {
     this._onMove = this._handleMove.bind(this);
     this._onUp = this._handleUp.bind(this);
     this._onWheel = this._handleWheel.bind(this);
+    this._onLeave = () => {
+      if (!this._activePoke) this._pokeCursor.visible = false;
+    };
 
     this.domElement.addEventListener('pointerdown', this._onDown);
     this.domElement.addEventListener('wheel', this._onWheel, { passive: false });
+    this.domElement.addEventListener('pointerleave', this._onLeave);
     window.addEventListener('pointermove', this._onMove);
     window.addEventListener('pointerup', this._onUp);
     window.addEventListener('pointercancel', this._onUp);
@@ -258,11 +264,13 @@ export class JarInteraction {
         const dtS = Math.max(0.008, (now - this._lastPokeMoveMs) / 1000);
         this._lastPokeMoveMs = now;
         this._tmpVel.subVectors(curPt, this._pokePrevHit).divideScalar(dtS);
-        this._tmpVel.clampLength(0, 6.2);
+        this._tmpVel.addScaledVector(this._raycaster.ray.direction, 0.65);
+        this._tmpVel.y -= 0.35;
+        this._tmpVel.clampLength(0, 6.4);
         this._pokePrevHit.copy(curPt);
         this._pokeCursor.position.copy(curPt);
         this._pokeCursor.visible = true;
-        this.callbacks.onPoke?.(curPt, this._tmpVel, 0.24, 0.72);
+        this.callbacks.onPoke?.(curPt, this._tmpVel, 0.25, 0.78);
       }
       return;
     }
@@ -347,6 +355,12 @@ export class JarInteraction {
   update(dtReal) {
     if (this._pokeCursor.visible) {
       this._pokeRing.lookAt(this.camera.position);
+      const targetScale = this._activePoke ? 0.82 : 1.0;
+      this._pokeScale += (targetScale - this._pokeScale) * Math.min(1, dtReal * 18);
+      this._pokeCursor.scale.setScalar(this._pokeScale);
+      if (this._pokeRingMat) {
+        this._pokeRingMat.opacity = this._activePoke ? 0.72 : 0.38;
+      }
     }
     if (this._rippleTimer > 0) {
       this._rippleTimer = Math.max(0, this._rippleTimer - dtReal);
@@ -360,6 +374,7 @@ export class JarInteraction {
   dispose() {
     this.domElement.removeEventListener('pointerdown', this._onDown);
     this.domElement.removeEventListener('wheel', this._onWheel);
+    this.domElement.removeEventListener('pointerleave', this._onLeave);
     window.removeEventListener('pointermove', this._onMove);
     window.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('pointercancel', this._onUp);

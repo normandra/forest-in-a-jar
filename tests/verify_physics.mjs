@@ -307,6 +307,28 @@ function assertFinitePhysics(phys) {
     mossProp.sleeping === true && mossDrift < 0.001,
     `Slow-frame boot (dt=0.045) preserves sleeping moss without drift (sleeping=${mossProp.sleeping}, drift=${mossDrift.toFixed(6)})`
   );
+
+  // Bottom-supported moss sphere prevents sinking underground when tapped
+  const tapMossStartY = bootPhys.granular.sampleSoilY(-0.34, 0.34, 0.86) - 0.048;
+  const tapMoss = bootPhys.registerProp({
+    id: 'test_tap_moss',
+    kind: 'moss',
+    radius: 0.125,
+    spheres: [{ ox: 0, oy: 0.115, oz: 0, r: 0.125 }],
+    mass: 0.20,
+    origLocalPos: { x: -0.34, y: tapMossStartY, z: 0.34 },
+    origLocalQuat: { x: 0, y: 0, z: 0, w: 1 },
+  });
+  bootPhys.tapJar({ x: 1.0, y: 1.8, z: 0 }, { x: 1, y: 0, z: 0 });
+  for (let i = 0; i < 90; i++) {
+    bootPhys.step(1 / 60, true);
+    assertFinitePhysics(bootPhys);
+  }
+  const tapMossSink = tapMossStartY - tapMoss.pos.y;
+  assert(
+    tapMoss.pos.y >= tapMossStartY - 0.045,
+    `Bottom-supported moss stays on soil surface after tapJar (startY=${tapMossStartY.toFixed(3)}, finalY=${tapMoss.pos.y.toFixed(3)}, sink=${tapMossSink.toFixed(4)})`
+  );
 }
 
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

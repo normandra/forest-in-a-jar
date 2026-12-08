@@ -100,6 +100,7 @@ export class JarPhysics {
     this._flipGraceTimer = 0;
     this._impactCooldown = 0;
     this._tapStress = 0;
+    this._calmGraceTimer = 0.45;
     this._pendingStartle = 0;
     this._rngState = 48271;
 
@@ -245,6 +246,7 @@ export class JarPhysics {
     if (this._lastSealed) {
       corkBody.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, false);
     }
+    this._calmGraceTimer = 0.45;
   }
 
   getDebugInfo() {
@@ -316,6 +318,7 @@ export class JarPhysics {
 
   beginGrab(worldPoint) {
     if (this.glassState === 'shattered') return;
+    this._calmGraceTimer = 0;
     this._grabActive = true;
     this._flipTimer = 0;
     this._grabTiltRad = 0;
@@ -367,6 +370,7 @@ export class JarPhysics {
 
   tapJar(worldPoint, worldNormal) {
     if (this.glassState === 'shattered') return 0;
+    this._calmGraceTimer = 0;
     const dir = worldNormal
       ? { x: -worldNormal.x, y: Math.max(0.08, -worldNormal.y * 0.4), z: -worldNormal.z }
       : { x: -0.82, y: 0.18, z: -0.45 };
@@ -417,6 +421,7 @@ export class JarPhysics {
    */
   pokeAt(point, pushVel = { x: 0, y: -1.5, z: 0 }, radius = 0.28, strength = 1.0) {
     if (!point) return 0;
+    this._calmGraceTimer = 0;
     const hits = this.granular.applyPoke(point, pushVel, radius, strength);
     const effR = radius + 0.16;
 
@@ -466,6 +471,7 @@ export class JarPhysics {
 
   shakeJar() {
     if (this.glassState === 'shattered') return;
+    this._calmGraceTimer = 0;
     this._shakeTimer = 0.95;
     this._shakePhase = 0;
     this.state.shakeMag = 1.45;
@@ -475,6 +481,7 @@ export class JarPhysics {
 
   flipAndPourJar() {
     if (this.glassState === 'shattered') return;
+    this._calmGraceTimer = 0;
     this._flipTimer = this._flipDuration;
     this._flipGraceTimer = 0.55;
     this._shakeTimer = 0;
@@ -484,6 +491,7 @@ export class JarPhysics {
   }
 
   dropObject(kind = 'random') {
+    this._calmGraceTimer = 0;
     const chosenKind =
       kind === 'random' ? PEBBLE_KINDS[Math.floor(this._rand() * PEBBLE_KINDS.length)] : kind;
     const dropped = this.granular.dropGrain(chosenKind, this.state.jarPos, this.state.jarQuat);
@@ -512,6 +520,7 @@ export class JarPhysics {
    */
   smashJar() {
     if (this.glassState === 'shattered') return false;
+    this._calmGraceTimer = 0;
     this.glassState = 'shattered';
     this.glassIntegrity = 0;
     this.state.glassState = 'shattered';
@@ -636,6 +645,7 @@ export class JarPhysics {
       quat: { x: 0, y: 0, z: 0, w: 1 },
     };
     this.granular.reset();
+    this._calmGraceTimer = 0.45;
     this._syncGranularMirrors();
   }
 
@@ -868,6 +878,7 @@ export class JarPhysics {
 
   step(dtReal, sealed = true, wetness = 0.72) {
     const dt = clamp(dtReal || 0.016, 0.001, 0.045);
+    if (this._calmGraceTimer > 0) this._calmGraceTimer = Math.max(0, this._calmGraceTimer - dt);
     this.wetness = wetness;
     this.state.events = { cracked: false, shattered: false, spilling: false };
 
@@ -972,10 +983,16 @@ export class JarPhysics {
     }
 
     // Step unified cohesive granular & live prop solver in shared world space
+    const calmRest =
+      this._calmGraceTimer > 0 &&
+      this.glassState === 'intact' &&
+      !this._grabActive &&
+      this._flipTimer <= 0 &&
+      this._shakeTimer <= 0;
     this.granular.step(dt, {
-      jarPos: this.state.jarPos,
-      jarQuat: this.state.jarQuat,
-      jarVel,
+      jarPos: calmRest ? { x: 0, y: 0, z: 0 } : this.state.jarPos,
+      jarQuat: calmRest ? { x: 0, y: 0, z: 0, w: 1 } : this.state.jarQuat,
+      jarVel: calmRest ? { x: 0, y: 0, z: 0 } : jarVel,
       sealed: this._lastSealed,
       glassState: this.glassState,
       wetness: this.wetness,

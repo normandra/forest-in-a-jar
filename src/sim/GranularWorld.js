@@ -1181,7 +1181,8 @@ export class GranularWorld {
               const dx = pb.pos.x - pa.pos.x;
               const dy = pb.pos.y - pa.pos.y;
               const dz = pb.pos.z - pa.pos.z;
-              const minD = (sa.r + sb.r) * 0.85;
+              const overlapScale = pa.kind === 'moss' || pb.kind === 'moss' ? 0.42 : 0.85;
+              const minD = (sa.r + sb.r) * overlapScale;
               const d2 = dx * dx + dy * dy + dz * dz;
               if (d2 > 1e-10 && d2 < minD * minD) {
                 const d = Math.sqrt(d2);

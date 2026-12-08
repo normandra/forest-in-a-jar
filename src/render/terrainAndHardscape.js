@@ -174,11 +174,11 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     color: 0xffffff,
     normalMap: textures.floorNormal,
     normalScale: new THREE.Vector2(1.45, 1.45),
-    roughness: 0.74,
+    roughness: 0.86,
     metalness: 0.02,
-    envMapIntensity: 0.34,
+    envMapIntensity: 0.24,
   });
-  lecaMat.customProgramCacheKey = () => 'leca-porous-v2';
+  lecaMat.customProgramCacheKey = () => 'leca-porous-v3';
   lecaMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vLecaWorldPos;\n' +
@@ -222,7 +222,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float wetBandR = 1.0 - smoothstep(0.14, 0.24, vLecaWorldPos.y);
-        roughnessFactor = clamp(roughnessFactor - 0.44 * wetBandR, 0.14, 0.92);`
+        roughnessFactor = clamp(roughnessFactor - 0.50 * wetBandR, 0.16, 0.95);`
       );
   };
   const lecaInst = new THREE.InstancedMesh(lecaGeo, lecaMat, capLeca);
@@ -294,7 +294,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.0,
     envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v7';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v8';
   humusMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'attribute float aGrainWet;\nvarying float vGrainWet;\nvarying vec3 vSoilWorldPos;\n' +
@@ -341,8 +341,8 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           float strataMottle = soilNoise(vec3(vSoilWorldPos.x * 16.0, vSoilWorldPos.y * 44.0, vSoilWorldPos.z * 16.0));
           vec3 peatTone = mix(vec3(0.86, 0.80, 0.74), vec3(1.14, 1.02, 0.86), soilGrain * 0.72 + strataMottle * 0.28);
           diffuseColor.rgb *= (0.64 + 0.62 * soilGrain) * peatTone;
-          float sandSpeck = smoothstep(0.84, 0.96, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.088, 0.062), sandSpeck * 0.32);
+          float sandSpeck = smoothstep(0.80, 0.94, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.105, 0.072), sandSpeck * 0.36);
           float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
           float capWick = 1.0 - smoothstep(0.28, 0.44, vSoilWorldPos.y);
           diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);
@@ -633,7 +633,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           lecaInst.setMatrixAt(cL, dummy.matrix);
           const gWetL = granular.moisture ? granular.moisture[i] : (granular.py[i] < 0.21 && granular.insideJar[i] ? 0.92 : 0.35);
           const waterGlow = 0.62 + (1.0 - Math.min(1, Math.max(0, gWetL))) * 0.40;
-          cTmp.setHSL(0.024 + hue * 0.028, 0.54 + hue * 0.16, (0.017 + hue * 0.024) * waterGlow);
+          cTmp.setHSL(0.020 + hue * 0.044, 0.34 + hue * 0.28, (0.022 + hue * 0.036) * waterGlow);
           lecaInst.setColorAt(cL, cTmp);
           cL++;
         } else if (k === GRAIN_CHARCOAL && cC < capChar) {
@@ -726,13 +726,13 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
                 }
               }
               dummy.position.set(fx, fy, fz);
-              const fScale = 0.0032 + sHash * 0.0036;
+              const fScale = 0.0028 + sHash * 0.0032;
               dummy.scale.set(fScale, fScale * 0.85, fScale * 1.12);
               dummy.updateMatrix();
               microFleckInst.setMatrixAt(cF, dummy.matrix);
-              if (sHash < 0.032) {
+              if (sHash < 0.065) {
                 // Sparse warm-tan horticultural perlite / pale sand speck
-                cTmp.setHSL(0.085, 0.12, 0.105 + sHash * 1.45);
+                cTmp.setHSL(0.085, 0.14, 0.095 + sHash * 1.15);
               } else {
                 // Fine warm dark peat / bark crumb
                 cTmp.setHSL(0.064 + sHash * 0.024, 0.38, 0.022 + sHash * 0.034);

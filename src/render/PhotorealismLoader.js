@@ -157,7 +157,7 @@ function collectMeshNodes(gltfScene, nameFilter = null) {
 function applyBotanicalSSS(mat, sharedUniforms, tintHex = 0x8ed43a, gain = 1.0) {
   if (!mat || !sharedUniforms) return;
   const tint = new THREE.Color(tintHex);
-  mat.customProgramCacheKey = () => `botanical-sss-v1-${tintHex.toString(16)}`;
+  mat.customProgramCacheKey = () => `botanical-sss-v2-${tintHex.toString(16)}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSssSunDir = sharedUniforms.uSssSunDir;
     shader.uniforms.uSssStrength = sharedUniforms.uSssStrength;
@@ -170,8 +170,15 @@ function applyBotanicalSSS(mat, sharedUniforms, tintHex = 0x8ed43a, gain = 1.0) 
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vSssWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vSssWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        #ifdef USE_INSTANCING
+          vec4 sssWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+          vec3 sssWn = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+        #else
+          vec4 sssWp = modelMatrix * vec4(transformed, 1.0);
+          vec3 sssWn = normalize(mat3(modelMatrix) * objectNormal);
+        #endif
+        vSssWorldPos = sssWp.xyz;
+        vSssWorldNormal = sssWn;`
       );
 
     shader.fragmentShader =
@@ -242,6 +249,63 @@ function applyWetSlateShader(mat) {
           float mica = smoothstep(0.76, 0.94, slateNoise(vSlateWorldPos * 310.0));
           float baseWickR = 1.0 - smoothstep(0.76, 1.08, vSlateWorldPos.y);
           roughnessFactor = clamp(roughnessFactor - 0.18 * baseWickR - 0.12 * mica, 0.26, 0.94);`
+        );
+  };
+  mat.needsUpdate = true;
+}
+
+function applyWetBogwoodShader(mat) {
+  if (!mat) return;
+  mat.customProgramCacheKey = () => 'bogwood-wet-crevice-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec3 vWoodWorldPos;
+      varying vec3 vWoodWorldNormal;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vWoodWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWoodWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+
+    shader.fragmentShader =
+      `varying vec3 vWoodWorldPos;
+      varying vec3 vWoodWorldNormal;
+      float woodHash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float woodNoise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(woodHash(i + vec3(0,0,0)), woodHash(i + vec3(1,0,0)), f.x),
+              mix(woodHash(i + vec3(0,1,0)), woodHash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(woodHash(i + vec3(0,0,1)), woodHash(i + vec3(1,0,1)), f.x),
+              mix(woodHash(i + vec3(0,1,1)), woodHash(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float barkGrain = woodNoise(vec3(vWoodWorldPos.x * 54.0, vWoodWorldPos.y * 16.0, vWoodWorldPos.z * 54.0)) * 0.62
+                          + woodNoise(vWoodWorldPos * 145.0) * 0.38;
+          float baseWick = 1.0 - smoothstep(0.72, 1.06, vWoodWorldPos.y);
+          float upMask = smoothstep(0.38, 0.85, normalize(vWoodWorldNormal).y);
+          float mossNoise = woodNoise(vWoodWorldPos * 26.0 + vec3(2.4, 0.7, 4.1)) * 0.65 + woodNoise(vWoodWorldPos * 72.0) * 0.35;
+          float mossCrevice = upMask * smoothstep(0.46, 0.78, mossNoise);
+          diffuseColor.rgb *= (0.86 + 0.28 * barkGrain) * (1.0 - baseWick * 0.34);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.032, 0.058, 0.016), mossCrevice * 0.42);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          float baseWickR = 1.0 - smoothstep(0.72, 1.06, vWoodWorldPos.y);
+          roughnessFactor = clamp(roughnessFactor - 0.24 * baseWickR, 0.34, 0.94);`
         );
   };
   mat.needsUpdate = true;
@@ -580,6 +644,7 @@ export class PhotorealismLoader {
 
       for (const m of mats) {
         if (m.color) m.color.multiply(new THREE.Color(0xb8a898));
+        applyWetBogwoodShader(m);
       }
       this._registerWetMats(mats);
       this.hardscape.group.add(woodGroup);
@@ -625,6 +690,7 @@ export class PhotorealismLoader {
         mat.alphaTest = 0.42;
         mat.alphaToCoverage = true;
         mat.envMapIntensity = 1.05;
+        if (this.flora?.sssUniforms) applyBotanicalSSS(mat, this.flora.sssUniforms, 0xb4eb48, 0.62);
         mats.push(mat);
 
         const inst = new THREE.InstancedMesh(geom, mat, perVariant);
@@ -667,8 +733,8 @@ export class PhotorealismLoader {
           items.push({ chunkIdx, localMat });
           inst.setMatrixAt(i, localMat);
           const sunBias = Math.min(1, Math.max(0, (-wx + 0.55) / 1.15));
-          const sunlit = Math.min(1, domeFrac * 0.52 + sunBias * 0.62 + moundLift * 4.8 + rng() * 0.12);
-          cTmp.setHSL(0.375 - sunlit * 0.155, 0.66 + sunlit * 0.14, 0.040 + Math.pow(sunlit, 1.28) * 0.36);
+          const sunlit = Math.min(1, domeFrac * 0.52 + sunBias * 0.64 + moundLift * 5.0 + rng() * 0.12);
+          cTmp.setHSL(0.385 - sunlit * 0.175, 0.62 + sunlit * 0.16, 0.032 + Math.pow(sunlit, 1.48) * 0.42);
           inst.setColorAt(i, cTmp);
         }
         inst.instanceMatrix.needsUpdate = true;

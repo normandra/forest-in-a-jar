@@ -402,9 +402,9 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.18, z: -0.14, dim: 0.64, sy: 1.38, rotX: 0.06, rotY: 0.8, rad: 0.18 },
-        { x: -0.30, z: 0.14, dim: 0.34, sy: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.13 },
-        { x: 0.10, z: 0.28, dim: 0.24, sy: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
+        { x: 0.14, z: 0.02, dim: 0.68, sy: 1.46, rotX: 0.05, rotY: 0.55, rad: 0.17 },
+        { x: -0.44, z: 0.24, dim: 0.32, sy: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.12 },
+        { x: 0.42, z: -0.22, dim: 0.26, sy: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
       ];
       const meshOrder = [2, 1, 2];
       const mats = [];
@@ -421,7 +421,7 @@ export class PhotorealismLoader {
         clampInsideJar(rock, 0.72, 1.72);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        const embed = i === 0 ? 0.15 : 0.10;
+        const embed = i === 0 ? 0.11 : 0.10;
         rock.position.y += (soilY - embed) - box.min.y;
 
         this.onRegisterProp?.({
@@ -456,12 +456,12 @@ export class PhotorealismLoader {
       const woodGroup = new THREE.Group();
       const mats = [];
       const gw = this.physics?.granular;
-      const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.32, mats);
-      const mainSoilY = gw ? gw.sampleSoilY(-0.20, -0.18, terrainHeight(-0.20, -0.18)) : terrainHeight(-0.20, -0.18);
-      mainBranch.position.set(-0.20, mainSoilY - 0.08, -0.18);
-      mainBranch.rotation.set(0.24, 0.52, -0.34);
+      const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.38, mats);
+      const mainSoilY = gw ? gw.sampleSoilY(-0.28, -0.20, terrainHeight(-0.28, -0.20)) : terrainHeight(-0.28, -0.20);
+      mainBranch.position.set(-0.28, mainSoilY - 0.08, -0.20);
+      mainBranch.rotation.set(0.20, 0.68, -0.38);
       woodGroup.add(mainBranch);
-      clampInsideJar(mainBranch, 0.78, 2.08);
+      clampInsideJar(mainBranch, 0.80, 2.15);
 
       this.onRegisterProp?.({
         id: 'photo_wood_main',
@@ -568,21 +568,26 @@ export class PhotorealismLoader {
             lx = (ch.obj.position.x + lx) * pull - ch.obj.position.x;
             lz = (ch.obj.position.z + lz) * pull - ch.obj.position.z;
           }
+          const wx = ch.obj.position.x + lx;
+          const wz = ch.obj.position.z + lz;
+          const distLeft2 = (wx + 0.38) * (wx + 0.38) + (wz - 0.20) * (wz - 0.20);
+          const distRight2 = (wx - 0.42) * (wx - 0.42) + (wz - 0.14) * (wz - 0.14);
+          const moundLift = 0.045 * Math.exp(-distLeft2 / 0.14) + 0.035 * Math.exp(-distRight2 / 0.14);
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
-          const ly = Math.max(-0.01, domeFrac * ch.r * 0.32 - 0.015);
+          const ly = Math.max(-0.01, domeFrac * ch.r * 0.36 + moundLift - 0.012);
 
           dummy.position.set(lx, ly, lz);
           dummy.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.35);
-          const s = 0.85 + rng() * 0.90;
+          const s = (0.88 + rng() * 0.92) * (1.0 + moundLift * 3.2);
           dummy.scale.set(s, s * (0.85 + rng() * 0.4), s);
           dummy.updateMatrix();
 
           const localMat = dummy.matrix.clone();
           items.push({ chunkIdx, localMat });
           inst.setMatrixAt(i, localMat);
-          const sunBias = Math.min(1, Math.max(0, (-ch.obj.position.x + 0.55) / 1.1));
-          const sunlit = Math.min(1, domeFrac * 0.65 + sunBias * 0.45 + rng() * 0.15);
-          cTmp.setHSL(0.32 - sunlit * 0.09, 0.62 + sunlit * 0.04, 0.075 + sunlit * 0.205);
+          const sunBias = Math.min(1, Math.max(0, (-wx + 0.65) / 1.30));
+          const sunlit = Math.min(1, domeFrac * 0.55 + sunBias * 0.55 + moundLift * 4.5 + rng() * 0.14);
+          cTmp.setHSL(0.35 - sunlit * 0.12, 0.62 + sunlit * 0.08, 0.055 + sunlit * 0.245);
           inst.setColorAt(i, cTmp);
         }
         inst.instanceMatrix.needsUpdate = true;
@@ -604,12 +609,12 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.26, z: -0.28, dim: 1.56, sx: 0.78, sy: 2.18, yaw: 0.40, tilt: 0.06 },
-        { x: 0.04, z: -0.34, dim: 1.50, sx: 0.78, sy: 2.12, yaw: 2.00, tilt: 0.07 },
-        { x: -0.08, z: -0.14, dim: 1.32, sx: 0.76, sy: 1.80, yaw: 1.15, tilt: 0.05 },
-        { x: -0.34, z: 0.04, dim: 0.96, sx: 0.72, sy: 1.32, yaw: 4.30, tilt: 0.06 },
-        { x: 0.34, z: -0.02, dim: 0.92, sx: 0.72, sy: 1.28, yaw: 3.10, tilt: 0.05 },
-        { x: 0.02, z: -0.02, dim: 0.86, sx: 0.72, sy: 1.24, yaw: 5.20, tilt: 0.04 },
+        { x: -0.22, z: -0.32, dim: 1.58, sx: 0.78, sy: 2.24, yaw: 0.42, tilt: 0.06 },
+        { x: 0.12, z: -0.34, dim: 1.52, sx: 0.78, sy: 2.16, yaw: 2.05, tilt: 0.07 },
+        { x: -0.04, z: -0.24, dim: 1.34, sx: 0.76, sy: 1.84, yaw: 1.18, tilt: 0.05 },
+        { x: -0.46, z: 0.02, dim: 0.96, sx: 0.72, sy: 1.34, yaw: 4.35, tilt: 0.06 },
+        { x: 0.46, z: -0.06, dim: 0.92, sx: 0.72, sy: 1.28, yaw: 3.12, tilt: 0.05 },
+        { x: 0.28, z: -0.24, dim: 0.88, sx: 0.72, sy: 1.26, yaw: 5.15, tilt: 0.04 },
       ];
       const ferns = [];
       const mats = [];
@@ -670,9 +675,9 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.04, z: 0.08, dim: 0.68, yaw: 0.3, pitch: 0.04 },
-        { x: 0.16, z: 0.22, dim: 0.56, yaw: 2.4, pitch: 0.06 },
-        { x: -0.24, z: 0.24, dim: 0.48, yaw: 4.1, pitch: 0.05 },
+        { x: -0.34, z: 0.14, dim: 0.58, yaw: 0.4, pitch: 0.04 },
+        { x: 0.36, z: 0.18, dim: 0.52, yaw: 2.5, pitch: 0.06 },
+        { x: -0.18, z: -0.08, dim: 0.52, yaw: 4.2, pitch: 0.05 },
       ];
       const calathea = [];
       const mats = [];

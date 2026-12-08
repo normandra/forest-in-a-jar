@@ -102,7 +102,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     map: textures.particleSprite,
     color: 0x040201,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.88,
     depthWrite: false,
   });
   const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(1.16, 48), contactShadowMat);
@@ -114,7 +114,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     map: textures.particleSprite,
     color: 0x050302,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.46,
     depthWrite: false,
   });
   const penumbraShadow = new THREE.Mesh(new THREE.CircleGeometry(1.62, 48), penumbraShadowMat);
@@ -303,8 +303,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       const jq = physState.jarQuat || { x: 0, y: 0, z: 0, w: 1 };
       const upY = Math.max(0, 1 - 2 * (jq.x * jq.x + jq.z * jq.z));
       causticTiltFade = Math.max(0, (upY - 0.85) / 0.15) * Math.exp(-lift * 2.0);
-      contactShadowMat.opacity = Math.max(0.08, 0.78 * Math.exp(-lift * 1.6));
-      penumbraShadowMat.opacity = Math.max(0.04, 0.36 * Math.exp(-lift * 1.1));
+      contactShadowMat.opacity = Math.max(0.08, 0.88 * Math.exp(-lift * 1.6));
+      penumbraShadowMat.opacity = Math.max(0.04, 0.46 * Math.exp(-lift * 1.1));
       const s = 1.0 + Math.min(0.45, lift * 0.35);
       contactShadow.scale.set(s, s, 1);
       penumbraShadow.scale.set(s * 1.05, s * 1.05, 1);
@@ -351,7 +351,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         beamUniforms.uOpacity.value = dayVis * 0.028;
       } else {
         growSpot.intensity = 0;
-        sunLight.intensity = 0.32 + dayVis * 2.85;
+        sunLight.intensity = 0.30 + dayVis * 3.45;
         const lowSunMix = Math.max(0, 1 - Math.abs(el - 0.18) * 1.4);
         sunLight.color.copy(sunDayColor).lerp(sunDuskColor, lowSunMix * 0.55);
         beamUniforms.uColor.value.copy(sunLight.color);
@@ -375,16 +375,16 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       );
       causticUniforms.uOpacity.value = Math.min(0.095, Math.max(0.01, dayVis * 0.088)) * causticTiltFade;
 
-      hemiLight.intensity = 0.62 + dayVis * 0.45;
-      rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
+      hemiLight.intensity = 0.46 + dayVis * 0.34;
+      rimLight.intensity = 0.48 + (1 - dayVis) * 0.28;
       if (scene.fog) {
         scene.fog.color.copy(fogNightColor).lerp(fogDayColor, 0.25 + 0.75 * dayVis);
       }
       if (hasHdriEnv) {
-        scene.environmentIntensity = 0.68 + dayVis * 0.48;
+        scene.environmentIntensity = 0.58 + dayVis * 0.40;
         scene.backgroundIntensity = 0.06 + dayVis * 0.16;
       } else {
-        scene.environmentIntensity = 0.65 + dayVis * 0.48;
+        scene.environmentIntensity = 0.56 + dayVis * 0.40;
         if (scene.background && scene.background.isColor) {
           scene.background.copy(bgNight).lerp(bgDay, 0.3 + 0.7 * dayVis);
         }

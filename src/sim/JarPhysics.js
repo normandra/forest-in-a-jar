@@ -1012,7 +1012,11 @@ export class JarPhysics {
     const jv = this._fbJarVel;
     if (this.glassState !== 'shattered') {
       if (!this._grabActive && this._flipTimer <= 0) {
-        jv.y += GRAVITY_Y * dt;
+        if (jp.y > 0.0005 || jv.y > 0.02) {
+          jv.y += GRAVITY_Y * dt;
+        } else {
+          jv.y = 0;
+        }
         jv.x *= Math.exp(-dt * 2.8);
         jv.z *= Math.exp(-dt * 2.8);
       }
@@ -1021,7 +1025,7 @@ export class JarPhysics {
       jp.z = clamp(jp.z + jv.z * dt, -3.5, 3.5);
       if (jp.y <= 0) {
         jp.y = 0;
-        jv.y = Math.max(0, -jv.y * 0.18);
+        jv.y = jv.y < -0.45 ? -jv.y * 0.18 : 0;
       }
 
       if (this._flipTimer <= 0 && Math.abs(this._grabTiltRad) <= 0.04) {

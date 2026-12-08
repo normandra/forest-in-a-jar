@@ -756,8 +756,8 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.32, z: -0.30, dim: 1.62, sx: 0.96, sy: 2.04, yaw: 0.44, tilt: 0.24 },
-        { x: 0.26, z: -0.32, dim: 1.66, sx: 0.98, sy: 2.08, yaw: 2.15, tilt: 0.25 },
+        { x: -0.32, z: -0.30, dim: 1.64, sx: 0.96, sy: 2.04, yaw: 0.48, tilt: 0.25 },
+        { x: 0.24, z: -0.30, dim: 1.80, sx: 0.96, sy: 2.22, yaw: 1.86, tilt: 0.29 },
         { x: 0.05, z: -0.38, dim: 1.50, sx: 0.92, sy: 1.88, yaw: 1.32, tilt: 0.16 },
         { x: -0.46, z: 0.02, dim: 1.02, sx: 0.88, sy: 1.42, yaw: 4.45, tilt: 0.16 },
         { x: 0.46, z: -0.02, dim: 1.00, sx: 0.88, sy: 1.38, yaw: 3.18, tilt: 0.15 },
@@ -767,7 +767,7 @@ export class PhotorealismLoader {
       const mats = [];
       const gw = this.physics?.granular;
 
-      const fernTints = [0xa8de6c, 0x76b24c, 0x8cc85c, 0x98d464, 0x5f983d, 0x6ca446];
+      const fernTints = [0xa8de6c, 0x8ec958, 0x8cc85c, 0x98d464, 0x5f983d, 0x6ca446];
       const fernRough = [0.46, 0.50, 0.54, 0.52, 0.44, 0.48];
 
       for (let i = 0; i < placements.length; i++) {
@@ -793,7 +793,7 @@ export class PhotorealismLoader {
         pivot.rotation.x = pl.tilt;
         pivot.add(fernObj);
         root.add(pivot);
-        clampInsideJar(root, 0.84, 2.48);
+        clampInsideJar(root, 0.84, 2.54);
         ferns.push({ id: `photo_fern_${i}`, root, pivot, baseTilt: pl.tilt, yaw: pl.yaw, phase: i * 1.9 });
 
         this.onRegisterProp?.({

@@ -287,6 +287,26 @@ function assertFinitePhysics(phys) {
     topAvgAfter > topAvgBefore + 0.08 && topAvgAfter <= 0.99,
     `sprayMoisture(0.32) darkens/wets top soil (${topAvgBefore.toFixed(3)} -> ${topAvgAfter.toFixed(3)})`
   );
+
+  // Slow-frame boot determinism check: moss prop remains asleep with zero drift at dt=0.045
+  const bootPhys = new JarPhysics();
+  const mossProp = bootPhys.registerProp({
+    id: 'test_boot_moss',
+    kind: 'moss',
+    radius: 0.11,
+    mass: 0.20,
+    origLocalPos: { x: -0.44, y: 0.84, z: 0.34 },
+    origLocalQuat: { x: 0, y: 0, z: 0, w: 1 },
+  });
+  for (let i = 0; i < 30; i++) {
+    bootPhys.step(0.045, true);
+    assertFinitePhysics(bootPhys);
+  }
+  const mossDrift = Math.hypot(mossProp.pos.x - (-0.44), mossProp.pos.y - 0.84, mossProp.pos.z - 0.34);
+  assert(
+    mossProp.sleeping === true && mossDrift < 0.001,
+    `Slow-frame boot (dt=0.045) preserves sleeping moss without drift (sleeping=${mossProp.sleeping}, drift=${mossDrift.toFixed(6)})`
+  );
 }
 
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

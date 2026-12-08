@@ -858,10 +858,10 @@ export class GranularWorld {
     const jarFrameMove = Math.hypot(jarFrameDx, jarFrameDy, jarFrameDz);
     const jarMoving =
       !intact ||
-      jarSpeed >= 0.08 ||
+      jarSpeed >= 0.22 ||
       tiltRad >= 0.05 ||
       jarAngDelta >= 0.002 ||
-      jarFrameMove >= 0.004;
+      jarFrameMove >= 0.006;
     if (jarMoving) {
       this.wakeAll(intact);
     }

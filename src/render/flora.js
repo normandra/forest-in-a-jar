@@ -189,7 +189,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
 
   const rootMat = new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 0.90, metalness: 0.01 });
 
-  // --- 1. 24 Live Discrete Cohesive Moss Sod-Chunks (asymmetrical organic shorelines + front monolith collar) ---
+  // --- 1. 30 Live Discrete Cohesive Moss Sod-Chunks (asymmetrical organic shorelines + front glass pillows + monolith collar) ---
   const chunkSpecs = [
     { x: -0.44, z: -0.28, r: 0.17 },
     { x: -0.28, z: -0.14, r: 0.17 },
@@ -215,6 +215,12 @@ export function buildFlora(worldRoot, textures, hardscape) {
     { x: 0.68, z: -0.14, r: 0.16 },
     { x: 0.12, z: 0.14, r: 0.16 },
     { x: -0.02, z: 0.16, r: 0.15 },
+    { x: -0.64, z: 0.48, r: 0.17 },
+    { x: -0.34, z: 0.68, r: 0.17 },
+    { x: -0.04, z: 0.72, r: 0.16 },
+    { x: 0.28, z: 0.66, r: 0.17 },
+    { x: 0.58, z: 0.46, r: 0.17 },
+    { x: 0.72, z: 0.18, r: 0.16 },
   ];
 
   const peatMat = new THREE.MeshStandardMaterial({
@@ -362,12 +368,37 @@ export function buildFlora(worldRoot, textures, hardscape) {
       }
     }
 
-    // Tiny Mycena mushrooms attached to a few shaded sod chunks
-    if (ci === 0 || ci === 1 || ci === 8) {
+    // Delicate Mycena fairy-bonnet mushroom clusters attached to shaded live moss sod chunks
+    if (ci === 4 || ci === 10) {
+      const mycenaSpecs = [
+        { ox: -0.020, oz: 0.012, sc: 0.68, rz: 0.16 },
+        { ox: 0.004, oz: -0.008, sc: 0.95, rz: -0.05 },
+        { ox: 0.024, oz: 0.016, sc: 0.55, rz: -0.18 },
+      ];
+      for (const ms of mycenaSpecs) {
+        const stemH = 0.072 * ms.sc;
+        const mSt = new THREE.Mesh(mushStemGeo, mushMat);
+        mSt.scale.set(ms.sc, ms.sc, ms.sc);
+        mSt.position.set(ms.ox, cs.r * 0.24, ms.oz);
+        mSt.rotation.z = ms.rz;
+        const mCp = new THREE.Mesh(mushCapGeo, mushMat);
+        mCp.scale.setScalar(ms.sc);
+        mCp.position.set(
+          ms.ox - Math.sin(ms.rz) * stemH,
+          cs.r * 0.24 + Math.cos(ms.rz) * stemH,
+          ms.oz
+        );
+        mCp.rotation.z = ms.rz * 0.85;
+        mCp.castShadow = true;
+        chunk.add(mSt, mCp);
+      }
+    } else if (ci === 0 || ci === 8) {
       const mSt = new THREE.Mesh(mushStemGeo, mushMat);
+      mSt.scale.setScalar(0.85);
       mSt.position.set(0.02, cs.r * 0.25, -0.02);
       const mCp = new THREE.Mesh(mushCapGeo, mushMat);
-      mCp.position.set(0.02, cs.r * 0.25 + 0.072, -0.02);
+      mCp.scale.setScalar(0.85);
+      mCp.position.set(0.02, cs.r * 0.25 + 0.072 * 0.85, -0.02);
       mCp.castShadow = true;
       chunk.add(mSt, mCp);
     }

@@ -291,7 +291,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.0,
     envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v4';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v5';
   humusMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vSoilWorldPos;\n' +
@@ -339,7 +339,8 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           float sandSpeck = smoothstep(0.84, 0.96, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.088, 0.062), sandSpeck * 0.32);
           float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
-          diffuseColor.rgb *= (1.0 - rimWet * 0.22);`
+          float capWick = 1.0 - smoothstep(0.28, 0.44, vSoilWorldPos.y);
+          diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);`
         )
         .replace(
           '#include <normal_fragment_maps>',

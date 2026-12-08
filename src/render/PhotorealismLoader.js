@@ -548,7 +548,7 @@ export class PhotorealismLoader {
       const chunks = this.flora.mossChunks;
       const mats = [];
       const mossBindings = [];
-      const totalTufts = this.isMobile ? 520 : 2100;
+      const totalTufts = this.isMobile ? 640 : 2600;
       const perVariant = Math.floor(totalTufts / meshes.length);
       const dummy = new THREE.Object3D();
       const cTmp = new THREE.Color();
@@ -587,20 +587,20 @@ export class PhotorealismLoader {
           let lx = Math.cos(ang) * rOff;
           let lz = Math.sin(ang) * rOff;
           const wr = Math.hypot(ch.obj.position.x + lx, ch.obj.position.z + lz);
-          if (wr > 0.96) {
-            const pull = 0.96 / wr;
+          if (wr > 0.985) {
+            const pull = 0.985 / wr;
             lx = (ch.obj.position.x + lx) * pull - ch.obj.position.x;
             lz = (ch.obj.position.z + lz) * pull - ch.obj.position.z;
           }
           const wx = ch.obj.position.x + lx;
           const wz = ch.obj.position.z + lz;
-          const distLeft2 = (wx + 0.38) * (wx + 0.38) + (wz - 0.20) * (wz - 0.20);
-          const distRight2 = (wx - 0.42) * (wx - 0.42) + (wz - 0.14) * (wz - 0.14);
-          const distCollar2 = (wx - 0.05) * (wx - 0.05) + (wz - 0.20) * (wz - 0.20);
+          const distLeft2 = (wx + 0.44) * (wx + 0.44) + (wz - 0.34) * (wz - 0.34);
+          const distRight2 = (wx - 0.46) * (wx - 0.46) + (wz - 0.28) * (wz - 0.28);
+          const distCollar2 = (wx - 0.05) * (wx - 0.05) + (wz - 0.22) * (wz - 0.22);
           const moundLift =
-            0.055 * Math.exp(-distLeft2 / 0.14) +
-            0.045 * Math.exp(-distRight2 / 0.14) +
-            0.036 * Math.exp(-distCollar2 / 0.09);
+            0.072 * Math.exp(-distLeft2 / 0.17) +
+            0.058 * Math.exp(-distRight2 / 0.16) +
+            0.032 * Math.exp(-distCollar2 / 0.09);
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
           const ly = Math.max(-0.01, domeFrac * ch.r * 0.36 + moundLift - 0.012);
 
@@ -615,7 +615,7 @@ export class PhotorealismLoader {
           inst.setMatrixAt(i, localMat);
           const sunBias = Math.min(1, Math.max(0, (-wx + 0.55) / 1.15));
           const sunlit = Math.min(1, domeFrac * 0.52 + sunBias * 0.62 + moundLift * 4.8 + rng() * 0.12);
-          cTmp.setHSL(0.37 - sunlit * 0.14, 0.64 + sunlit * 0.12, 0.045 + Math.pow(sunlit, 1.35) * 0.31);
+          cTmp.setHSL(0.37 - sunlit * 0.145, 0.65 + sunlit * 0.13, 0.045 + Math.pow(sunlit, 1.32) * 0.33);
           inst.setColorAt(i, cTmp);
         }
         inst.instanceMatrix.needsUpdate = true;
@@ -703,9 +703,9 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.44, z: 0.18, dim: 0.50, yaw: 0.4, pitch: 0.05 },
-        { x: 0.44, z: 0.16, dim: 0.48, yaw: 2.5, pitch: 0.06 },
-        { x: -0.38, z: -0.14, dim: 0.46, yaw: 4.2, pitch: 0.05 },
+        { x: -0.48, z: -0.02, dim: 0.48, yaw: 0.55, pitch: 0.05 },
+        { x: 0.48, z: -0.04, dim: 0.46, yaw: 2.35, pitch: 0.06 },
+        { x: -0.36, z: -0.20, dim: 0.45, yaw: 4.2, pitch: 0.05 },
       ];
       const calathea = [];
       const mats = [];

@@ -238,9 +238,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     vertexColors: true,
     normalMap: textures.floorNormal,
     normalScale: new THREE.Vector2(1.35, 1.35),
-    roughness: 0.72,
+    roughness: 0.66,
     metalness: 0.04,
-    envMapIntensity: 0.12,
+    envMapIntensity: 0.16,
   });
   charMat.customProgramCacheKey = () => 'char-woodgrain-v2';
   charMat.onBeforeCompile = (shader) => {
@@ -619,7 +619,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           dummy.scale.set(r * 1.32, r * 0.68, r * 1.08);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
-          cTmp.setHSL(0.60, 0.03, 0.0018 + hue * 0.0034);
+          cTmp.setHSL(0.58, 0.04, 0.0032 + hue * 0.0054);
           charInst.setColorAt(cC, cTmp);
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {

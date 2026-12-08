@@ -28,18 +28,26 @@ export const HDRI_PRESETS = {
   windowStudio: {
     label: 'Sunlit Loft Window',
     url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/brown_photostudio_02_1k.hdr',
+    fogDay: 0x3b352f,
+    fogNight: 0x151311,
   },
   forest: {
     label: 'Misty Conifer Glade',
     url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr',
+    fogDay: 0x343f2d,
+    fogNight: 0x101610,
   },
   nordic: {
     label: 'Nordic Overcast (DS2)',
     url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr',
+    fogDay: 0x454f57,
+    fogNight: 0x14181e,
   },
   studio: {
     label: 'Warm Studio Softbox',
     url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_08_1k.hdr',
+    fogDay: 0x3f3c38,
+    fogNight: 0x161514,
   },
 };
 
@@ -248,7 +256,7 @@ export class PhotorealismLoader {
     try {
       if (this._hdriCache.has(presetId)) {
         const cached = this._hdriCache.get(presetId);
-        this.env.setHdriEnvironment(cached.envRT, cached.hdrTex);
+        this.env.setHdriEnvironment(cached.envRT, cached.hdrTex, preset);
         return true;
       }
 
@@ -260,7 +268,7 @@ export class PhotorealismLoader {
       pmrem.dispose();
 
       this._hdriCache.set(presetId, { envRT, hdrTex });
-      this.env.setHdriEnvironment(envRT, hdrTex);
+      this.env.setHdriEnvironment(envRT, hdrTex, preset);
       return true;
     } catch (_err) {
       this.status.failed.push(`hdri:${presetId}`);

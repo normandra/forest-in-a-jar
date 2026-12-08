@@ -404,9 +404,12 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float mullionMask = 0.22 + 0.78 * mullionH * mullionV;
         float band1 = smoothstep(0.945, 0.992, dot(R, winDir1)) * 0.42 * mullionMask;
         float band2 = smoothstep(0.925, 0.990, dot(R, winDir2)) * 0.35;
+        vec3 skyDir = normalize(vec3(0.22, 0.88, 0.42));
+        float shoulderMask = smoothstep(0.22, 0.62, NW.y);
+        float bandSky = smoothstep(0.84, 0.975, dot(R, skyDir)) * 0.26 * shoulderMask;
 
-        vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2;
-        float alpha = clamp(fresnel + band1 + band2, 0.0, 0.92);
+        vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2 + vec3(0.98, 0.99, 1.0) * bandSky;
+        float alpha = clamp(fresnel + band1 + band2 + bandSky, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
       }
     `,

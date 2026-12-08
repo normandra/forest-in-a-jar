@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.Fog(0x3a3430, 9.2, 20.5);
+  scene.fog = new THREE.Fog(0x3b352f, 8.2, 19.5);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -72,7 +72,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     metalness: 0.04,
     envMapIntensity: 0.95,
   });
-  tableMat.customProgramCacheKey = () => 'table-far-soft-v1';
+  tableMat.customProgramCacheKey = () => 'table-far-soft-v2';
   tableMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vTableWorldPos;\n' +
@@ -86,8 +86,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float farSoft = smoothstep(5.5, 16.5, length(vTableWorldPos.xz));
-        roughnessFactor = mix(roughnessFactor, 0.94, farSoft * 0.85);`
+        float farSoft = smoothstep(4.8, 15.5, length(vTableWorldPos.xz));
+        roughnessFactor = mix(roughnessFactor, 0.96, farSoft * 0.90);`
       );
   };
   const tableGeo = new THREE.CylinderGeometry(28.0, 28.0, 0.3, 64);
@@ -309,11 +309,20 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       contactShadow.scale.set(s, s, 1);
       penumbraShadow.scale.set(s * 1.05, s * 1.05, 1);
     },
-    setHdriEnvironment(nextEnvRT, nextBgTex) {
+    setHdriEnvironment(nextEnvRT, nextBgTex, preset = null) {
       if (!nextEnvRT || !nextEnvRT.texture) return;
       activeEnvRT = nextEnvRT;
       activeBgTex = nextBgTex || null;
       hasHdriEnv = true;
+      if (preset?.fogDay != null) {
+        fogDayColor.setHex(preset.fogDay);
+      }
+      if (preset?.fogNight != null) {
+        fogNightColor.setHex(preset.fogNight);
+      }
+      if (scene.fog) {
+        scene.fog.color.copy(fogDayColor);
+      }
       scene.environment = nextEnvRT.texture;
       if (scene.environmentRotation) scene.environmentRotation.set(0, -1.05, 0);
       if (nextBgTex) {

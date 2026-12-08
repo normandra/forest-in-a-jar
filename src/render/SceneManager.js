@@ -212,6 +212,9 @@ export class SceneManager {
       this.env.sunLight,
       this.isMobile
     );
+    if (!this.isMobile) {
+      this.postEffects.setDesktopPhotoPipeline(true);
+    }
     this.isCapturingPhoto = false;
 
     this._camAnim = null;

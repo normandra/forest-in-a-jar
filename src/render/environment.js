@@ -11,6 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
+  scene.fog = new THREE.FogExp2(0x1b1e1c, 0.032);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -78,18 +79,30 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   tableMesh.receiveShadow = true;
   scene.add(tableMesh);
 
-  // Grounded soft ambient contact shadow beneath the glass jar (tracks jar movement & fades when lifted/shattered)
+  // Grounded dual-layer soft contact + penumbra shadow beneath the glass jar (tracks jar movement & fades when lifted/shattered)
   const contactShadowMat = new THREE.MeshBasicMaterial({
     map: textures.particleSprite,
-    color: 0x050302,
+    color: 0x040201,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.78,
     depthWrite: false,
   });
-  const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(1.42, 48), contactShadowMat);
+  const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(1.16, 48), contactShadowMat);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.002;
   scene.add(contactShadow);
+
+  const penumbraShadowMat = new THREE.MeshBasicMaterial({
+    map: textures.particleSprite,
+    color: 0x050302,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+  const penumbraShadow = new THREE.Mesh(new THREE.CircleGeometry(1.62, 48), penumbraShadowMat);
+  penumbraShadow.rotation.x = -Math.PI / 2;
+  penumbraShadow.position.y = 0.0015;
+  scene.add(penumbraShadow);
 
   const causticMat = new THREE.MeshBasicMaterial({
     map: textures.particleSprite,
@@ -229,12 +242,17 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     updateContactShadow(physState) {
       if (!physState) return;
       const jp = physState.jarPos;
-      contactShadow.visible = physState.glassState !== 'shattered';
+      const visible = physState.glassState !== 'shattered';
+      contactShadow.visible = visible;
+      penumbraShadow.visible = visible;
       contactShadow.position.set(jp.x, 0.002, jp.z);
+      penumbraShadow.position.set(jp.x - 0.14, 0.0015, jp.z - 0.10);
       const lift = Math.max(0, jp.y);
-      contactShadowMat.opacity = Math.max(0.08, 0.62 * Math.exp(-lift * 1.4));
+      contactShadowMat.opacity = Math.max(0.08, 0.78 * Math.exp(-lift * 1.6));
+      penumbraShadowMat.opacity = Math.max(0.04, 0.36 * Math.exp(-lift * 1.1));
       const s = 1.0 + Math.min(0.45, lift * 0.35);
       contactShadow.scale.set(s, s, 1);
+      penumbraShadow.scale.set(s * 1.05, s * 1.05, 1);
     },
     setHdriEnvironment(nextEnvRT, nextBgTex) {
       if (!nextEnvRT || !nextEnvRT.texture) return;
@@ -248,10 +266,12 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       activeBgTex = nextBgTex || null;
       hasHdriEnv = true;
       scene.environment = nextEnvRT.texture;
+      if (scene.environmentRotation) scene.environmentRotation.set(0, -1.05, 0);
       if (nextBgTex) {
         scene.background = nextBgTex;
-        scene.backgroundBlurriness = 0.28;
-        scene.backgroundIntensity = 0.20;
+        if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.05, 0);
+        scene.backgroundBlurriness = 0.24;
+        scene.backgroundIntensity = 0.28;
       }
     },
     update(simState, dtReal) {
@@ -302,8 +322,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
       if (hasHdriEnv) {
-        scene.environmentIntensity = 0.56 + dayVis * 0.48;
-        scene.backgroundIntensity = 0.06 + dayVis * 0.16;
+        scene.environmentIntensity = 0.68 + dayVis * 0.48;
+        scene.backgroundIntensity = 0.08 + dayVis * 0.24;
       } else {
         scene.environmentIntensity = 0.65 + dayVis * 0.48;
         if (scene.background && scene.background.isColor) {

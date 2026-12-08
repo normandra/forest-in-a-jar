@@ -307,18 +307,23 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec3 N = normalize(vNormalV + vec3(1e-5));
         vec3 V = normalize(vViewPos + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(max(0.0001, 1.0 - ndv), 4.2) * 0.58;
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 4.2) * 0.62;
+        vec3 rimCol = mix(uRimColor, vec3(0.76, 0.94, 0.88), smoothstep(0.0, 0.25, 1.0 - ndv));
 
         vec3 NW = normalize(vNormalW + vec3(1e-5));
         vec3 VW = normalize(vViewDirW + vec3(1e-5));
         vec3 R = reflect(-VW, NW);
+        // High-contrast curved mullioned studio window reflections
         vec3 winDir1 = normalize(vec3(0.76, 0.24, 0.60));
         vec3 winDir2 = normalize(vec3(-0.72, 0.20, 0.66));
-        float band1 = smoothstep(0.915, 0.985, dot(R, winDir1)) * 0.34;
-        float band2 = smoothstep(0.935, 0.990, dot(R, winDir2)) * 0.16;
+        float mullionH = smoothstep(0.025, 0.055, abs(R.y - 0.26));
+        float mullionV = smoothstep(0.022, 0.050, abs(R.z - 0.54));
+        float mullionMask = 0.22 + 0.78 * mullionH * mullionV;
+        float band1 = smoothstep(0.910, 0.982, dot(R, winDir1)) * 0.38 * mullionMask;
+        float band2 = smoothstep(0.930, 0.988, dot(R, winDir2)) * 0.19;
 
-        vec3 col = uRimColor * fresnel + vec3(1.0, 0.99, 0.96) * band1 + vec3(0.86, 0.93, 1.0) * band2;
-        float alpha = clamp(fresnel + band1 + band2, 0.0, 0.85);
+        vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2;
+        float alpha = clamp(fresnel + band1 + band2, 0.0, 0.88);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -513,17 +518,25 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkGeo.computeVertexNormals();
   const cPos = corkGeo.attributes.position;
   const cNorm = corkGeo.attributes.normal;
-  const cUv = corkGeo.attributes.uv;
+  const corkUv = corkGeo.attributes.uv;
+  const corkCol = new Float32Array(cPos.count * 3);
   for (let i = 0; i < cPos.count; i++) {
+    const py = cPos.getY(i);
     if (Math.abs(cNorm.getY(i)) > 0.65) {
-      cUv.setXY(i, cPos.getX(i) * 0.68 + 0.5, cPos.getZ(i) * 0.68 + 0.5);
+      corkUv.setXY(i, cPos.getX(i) * 0.68 + 0.5, cPos.getZ(i) * 0.68 + 0.5);
     }
+    const aoT = py < 0.04 ? Math.max(0.58, 0.58 + Math.max(0, (py + 0.17) / 0.21) * 0.42) : 1.0;
+    corkCol[i * 3] = aoT;
+    corkCol[i * 3 + 1] = aoT;
+    corkCol[i * 3 + 2] = aoT;
   }
-  cUv.needsUpdate = true;
+  corkGeo.setAttribute('color', new THREE.BufferAttribute(corkCol, 3));
+  corkUv.needsUpdate = true;
   const corkMat = new THREE.MeshStandardMaterial({
     map: textures.corkMap,
     normalMap: textures.corkNormal,
     normalScale: new THREE.Vector2(0.82, 0.82),
+    vertexColors: true,
     roughness: 0.88,
     metalness: 0.02,
   });

@@ -4,6 +4,40 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const PhotoFinishShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    float filmNoise(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 col = tex.rgb;
+      // Subtle gentle S-curve film contrast
+      col = mix(col, smoothstep(0.0, 1.0, col), 0.14);
+      // Soft radial optical lens vignette
+      vec2 d = vUv - 0.5;
+      float vig = 1.0 - dot(d, d) * 0.36;
+      col *= clamp(vig, 0.78, 1.0);
+      // Subtle fine CMOS micro-grain (0.55%)
+      float g = (filmNoise(vUv * 1280.0) - 0.5) * 0.011;
+      gl_FragColor = vec4(clamp(col + g, 0.0, 1.0), tex.a);
+    }
+  `,
+};
 
 /**
  * Desktop-grade post-processing & progressive multi-sample photography:
@@ -23,9 +57,11 @@ export class PostEffects {
     this.isMobile = Boolean(isMobile);
 
     this.ultraFx = false;
+    this.photoPipeline = false;
     this.composer = null;
     this.gtaoPass = null;
     this.bokehPass = null;
+    this.photoPass = null;
     this._hiddenCache = new Map();
     this._width = Math.max(1, renderer.domElement.clientWidth || window.innerWidth);
     this._height = Math.max(1, renderer.domElement.clientHeight || window.innerHeight);
@@ -104,14 +140,37 @@ export class PostEffects {
         this._restoreTransparentAfterDepth();
       }
     };
+    bokehPass.enabled = false;
     composer.addPass(bokehPass);
 
     const outputPass = new OutputPass();
     composer.addPass(outputPass);
 
+    const photoPass = new ShaderPass(PhotoFinishShader);
+    composer.addPass(photoPass);
+
     this.composer = composer;
     this.gtaoPass = gtaoPass;
     this.bokehPass = bokehPass;
+    this.photoPass = photoPass;
+  }
+
+  setDesktopPhotoPipeline(enabled) {
+    const next = Boolean(enabled);
+    if (next) {
+      try {
+        this._ensureComposer();
+        this.photoPipeline = true;
+        if (this.gtaoPass) this.gtaoPass.enabled = true;
+        if (this.bokehPass) this.bokehPass.enabled = Boolean(this.ultraFx);
+        if (this.photoPass) this.photoPass.enabled = true;
+      } catch (_err) {
+        this.photoPipeline = false;
+      }
+    } else {
+      this.photoPipeline = false;
+    }
+    return this.photoPipeline;
   }
 
   setUltraFx(enabled) {
@@ -120,11 +179,15 @@ export class PostEffects {
       try {
         this._ensureComposer();
         this.ultraFx = true;
+        if (this.gtaoPass) this.gtaoPass.enabled = true;
+        if (this.bokehPass) this.bokehPass.enabled = true;
+        if (this.photoPass) this.photoPass.enabled = true;
       } catch (_err) {
         this.ultraFx = false;
       }
     } else {
       this.ultraFx = false;
+      if (this.bokehPass) this.bokehPass.enabled = false;
     }
     return this.ultraFx;
   }
@@ -138,15 +201,16 @@ export class PostEffects {
   }
 
   render(camera, controls) {
-    if (this.ultraFx && this.composer) {
+    if ((this.photoPipeline || this.ultraFx) && this.composer) {
       try {
-        if (this.bokehPass && controls) {
+        if (this.bokehPass && this.bokehPass.enabled && controls) {
           const dist = Math.max(0.8, camera.position.distanceTo(controls.target));
           this.bokehPass.uniforms['focus'].value = dist;
         }
         this.composer.render();
         return;
       } catch (_err) {
+        this.photoPipeline = false;
         this.ultraFx = false;
       }
     }

@@ -380,16 +380,18 @@ export function buildFlora(worldRoot, textures, hardscape) {
 
   const fitRosettes = [
     { x: -0.02, z: 0.06, scale: 1.12, leaves: 11 },
-    { x: -0.22, z: 0.22, scale: 0.88, leaves: 8 },
+    { x: -0.30, z: 0.28, scale: 0.72, leaves: 8 },
     { x: 0.18, z: 0.24, scale: 0.82, leaves: 7 },
   ];
   const fitLeaves = [];
+  const fitGroups = [];
 
   for (let ri = 0; ri < fitRosettes.length; ri++) {
     const r = fitRosettes[ri];
     const rGroup = new THREE.Group();
-    rGroup.position.set(r.x, mossSurfaceY(r.x, r.z) - 0.01, r.z);
+    rGroup.position.set(r.x, mossSurfaceY(r.x, r.z) - 0.025, r.z);
     fittoniaGroup.add(rGroup);
+    fitGroups.push(rGroup);
     rGroup.add(buildDanglingRootsMesh(rootMat, 4, 0.17, 0.09, 40 + ri));
 
     for (let i = 0; i < r.leaves; i++) {
@@ -547,7 +549,10 @@ export function buildFlora(worldRoot, textures, hardscape) {
           photoCalatheaGroup.add(c.root);
           photoCalatheaPivots.push(c);
         }
-        fittoniaGroup.visible = false;
+        // Keep Fittonia rosette #1 visible as vivid veined foreground accent beside CC0 Calathea
+        for (let fi = 0; fi < fitGroups.length; fi++) {
+          fitGroups[fi].visible = fi === 1;
+        }
       }
       if (mossBindings && mossBindings.length > 0) {
         photoMossBindings.length = 0;

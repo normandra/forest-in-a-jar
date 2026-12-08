@@ -148,21 +148,20 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   worldRoot.add(group);
   const rng = createRng(1402);
 
-  const maxTotal = isMobile ? 1500 : 3300;
-  const capLeca = Math.ceil(maxTotal * 0.30);
+  const maxTotal = isMobile ? 1700 : 3900;
+  const capLeca = Math.ceil(maxTotal * 0.34);
   const capChar = Math.ceil(maxTotal * 0.20);
-  const capHumus = Math.ceil(maxTotal * 0.60);
+  const capHumus = Math.ceil(maxTotal * 0.56);
   const capPebble = 260;
-  const capFleck = isMobile ? 450 : 1200;
+  const capFleck = isMobile ? 550 : 2000;
 
-  // 1. Live LECA / Fine Drainage Gravel Clusters (3 smaller pebbles per physics grain)
-  const lecaGeo = createClusteredGranuleGeo(makeClusterSpecs(3, 0.44, 0.54, 0.48, 2.1), 6, 5, 0.14, 2.1);
+  // 1. Live Individual LECA Expanded Clay Drainage Pebbles (crisp rounded clay spheres, no peanut blobs)
+  const lecaGeo = createSmoothClodGeo(1, 10, 7, 0.10, 2.1);
   const lecaMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    vertexColors: true,
     normalMap: textures.floorNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.84,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.86,
     metalness: 0.02,
   });
   const lecaInst = new THREE.InstancedMesh(lecaGeo, lecaMat, capLeca);
@@ -171,11 +170,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   lecaInst.frustumCulled = false;
   group.add(lecaInst);
 
-  // 2. Live Crushed Activated Charcoal Clusters (4 small angular chips per physics grain)
-  const charGeo = createClusteredGranuleGeo(makeClusterSpecs(4, 0.34, 0.48, 0.50, 5.4), 5, 3, 0.34, 5.4);
+  // 2. Live Individual Fractured Activated Charcoal Chips
+  const charGeo = createSmoothClodGeo(1, 7, 5, 0.34, 5.4);
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    vertexColors: true,
     roughness: 0.96,
     metalness: 0.03,
   });
@@ -185,12 +183,12 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   charInst.frustumCulled = false;
   group.add(charInst);
 
-  // 3. Live Fine Organic Humus Crumb Clusters (5 mobile / 8 desktop millimeter crumbs with baked crevice AO)
+  // 3. Dense 12-Crumb Organic Humus Clusters + World-Space 3D Micro-Grain Shader
   const humusGeo = createClusteredGranuleGeo(
-    makeClusterSpecs(isMobile ? 5 : 8, 0.36, 0.52, 0.56, 3.7),
+    makeClusterSpecs(isMobile ? 6 : 12, 0.26, 0.40, 0.60, 3.7),
+    6,
     5,
-    4,
-    0.24,
+    0.20,
     3.7
   );
   const humusMat = new THREE.MeshStandardMaterial({
@@ -203,6 +201,59 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.01,
     envMapIntensity: 0.36,
   });
+  humusMat.customProgramCacheKey = () => 'humus-world-micrograin-v1';
+  humusMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vSoilWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec4 sWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        #else
+          vec4 sWp = modelMatrix * vec4(transformed, 1.0);
+        #endif
+        vSoilWorldPos = sWp.xyz;`
+      );
+
+    shader.fragmentShader =
+      `varying vec3 vSoilWorldPos;
+      float soilHash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float soilNoise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(soilHash(i + vec3(0.0,0.0,0.0)), soilHash(i + vec3(1.0,0.0,0.0)), f.x),
+              mix(soilHash(i + vec3(0.0,1.0,0.0)), soilHash(i + vec3(1.0,1.0,0.0)), f.x), f.y),
+          mix(mix(soilHash(i + vec3(0.0,0.0,1.0)), soilHash(i + vec3(1.0,0.0,1.0)), f.x),
+              mix(soilHash(i + vec3(0.0,1.0,1.0)), soilHash(i + vec3(1.0,1.0,1.0)), f.x), f.y),
+          f.z
+        );
+      }\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float sg1 = soilNoise(vSoilWorldPos * 85.0);
+          float sg2 = soilNoise(vSoilWorldPos * 220.0);
+          float soilGrain = sg1 * 0.62 + sg2 * 0.38;
+          diffuseColor.rgb *= (0.68 + 0.56 * soilGrain);
+          if (length(vSoilWorldPos.xz) > 0.96 && vSoilWorldPos.y < 0.86) {
+            diffuseColor.rgb *= 0.82;
+          }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          float glintMask = smoothstep(0.68, 0.92, soilNoise(vSoilWorldPos * 195.0));
+          roughnessFactor = clamp(roughnessFactor - 0.14 * glintMask, 0.58, 0.98);`
+        );
+  };
   const humusInst = new THREE.InstancedMesh(humusGeo, humusMat, capHumus);
   humusInst.castShadow = true;
   humusInst.receiveShadow = true;
@@ -437,7 +488,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         dummy.rotation.set(granular.rotX[i], granular.rotY[i], granular.rotZ[i]);
 
         if (k === GRAIN_LECA && cL < capLeca) {
-          dummy.scale.set(r * 1.24, r * 1.06, r * 1.18);
+          dummy.scale.set(r * 1.12, r * 0.96, r * 1.06);
           dummy.updateMatrix();
           lecaInst.setMatrixAt(cL, dummy.matrix);
           const waterGlow = granular.py[i] < 0.19 && granular.insideJar[i] ? 0.70 : 1.0;
@@ -445,7 +496,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           lecaInst.setColorAt(cL, cTmp);
           cL++;
         } else if (k === GRAIN_CHARCOAL && cC < capChar) {
-          dummy.scale.set(r * 1.28, r * 0.96, r * 1.22);
+          dummy.scale.set(r * 1.24, r * 0.78, r * 1.12);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
           cTmp.setHSL(0.60, 0.04, 0.006 + hue * 0.009);
@@ -453,16 +504,16 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {
           const depthFactor = granular.insideJar[i]
-            ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.36) * 0.55))
+            ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.30) * 0.55))
             : 0.92;
           if (sk === 2) {
-            dummy.scale.set(r * 1.38, r * 1.12, r * 1.32);
+            dummy.scale.set(r * 1.48, r * 1.18, r * 1.42);
             cTmp.setHSL(0.072 + hue * 0.02, 0.34, (0.038 + hue * 0.024) * wetDark * depthFactor);
           } else if (sk === 1) {
-            dummy.scale.set(r * 1.54, r * 0.96, r * 1.36);
+            dummy.scale.set(r * 1.60, r * 1.02, r * 1.42);
             cTmp.setHSL(0.065 + hue * 0.02, 0.42, (0.038 + hue * 0.026) * wetDark * depthFactor);
           } else {
-            dummy.scale.set(r * 1.48, r * 1.28, r * 1.42);
+            dummy.scale.set(r * 1.58, r * 1.34, r * 1.52);
             cTmp.setHSL(0.068 + hue * 0.022, 0.38 + hue * 0.12, (0.024 + hue * 0.024) * wetDark * depthFactor);
           }
           dummy.updateMatrix();
@@ -470,14 +521,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           humusInst.setColorAt(cH, cTmp);
           cH++;
 
-          if ((i & 1) === 0 && cF < capFleck) {
-            const specsPer = hue > 0.65 && cF + 1 < capFleck ? 2 : 1;
+          if (cF < capFleck) {
+            const specsPer = hue > 0.42 && cF + 1 < capFleck ? 2 : 1;
             for (let m = 0; m < specsPer; m++) {
               const sHash = ((i * 73 + m * 197) % 100) / 100;
               fleckOff.set(
-                Math.sin(i * 1.7 + m * 2.4) * r * 0.72,
-                Math.cos(i * 2.3 - m * 1.9) * r * 0.68,
-                Math.sin(i * 3.1 + m * 1.1) * r * 0.72
+                Math.sin(i * 1.7 + m * 2.4) * r * 0.74,
+                Math.cos(i * 2.3 - m * 1.9) * r * 0.70,
+                Math.sin(i * 3.1 + m * 1.1) * r * 0.74
               );
               fleckOff.applyQuaternion(dummy.quaternion);
               dummy.position.set(
@@ -485,16 +536,16 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
                 granular.py[i] + fleckOff.y,
                 granular.pz[i] + fleckOff.z
               );
-              const fScale = 0.007 + sHash * 0.006;
+              const fScale = 0.005 + sHash * 0.006;
               dummy.scale.set(fScale, fScale * 0.85, fScale * 1.12);
               dummy.updateMatrix();
               microFleckInst.setMatrixAt(cF, dummy.matrix);
-              if (sHash < 0.12) {
+              if (sHash < 0.10) {
                 // Fine horticultural perlite / pale quartz grain (matches reference soil photos)
-                cTmp.setHSL(0.09, 0.08, 0.24 + sHash * 0.65);
+                cTmp.setHSL(0.09, 0.08, 0.22 + sHash * 0.80);
               } else {
                 // Fine warm sand / fibrous peat crumb
-                cTmp.setHSL(0.075 + sHash * 0.025, 0.24, 0.068 + sHash * 0.048);
+                cTmp.setHSL(0.075 + sHash * 0.025, 0.24, 0.050 + sHash * 0.060);
               }
               microFleckInst.setColorAt(cF, cTmp);
               cF++;

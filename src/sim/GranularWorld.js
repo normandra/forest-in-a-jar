@@ -142,10 +142,10 @@ function integrateQuat(q, angVel, dt) {
 export class GranularWorld {
   constructor(opts = {}) {
     this.isMobile = Boolean(opts.isMobile);
-    this.baseCount = this.isMobile ? 1400 : 3200;
+    this.baseCount = this.isMobile ? 1600 : 3800;
     this.maxDropSlots = 64;
     this.maxGrains = this.baseCount + this.maxDropSlots;
-    this.sizeScale = Math.cbrt(3200 / this.baseCount);
+    this.sizeScale = this.isMobile ? 1.28 : 1.0;
 
     // Typed-array grain buffers
     this.px = new Float32Array(this.maxGrains);
@@ -239,9 +239,9 @@ export class GranularWorld {
 
     const N = this.baseCount;
     const sc = this.sizeScale;
-    const nLeca = Math.round(N * 0.26);
+    const nLeca = Math.round(N * 0.29);
     const nChar = Math.round(N * 0.16);
-    const nHumus = Math.round(N * 0.54);
+    const nHumus = Math.round(N * 0.52);
     const nPeb = N - nLeca - nChar - nHumus;
 
     this.sleeping.fill(0);
@@ -302,22 +302,22 @@ export class GranularWorld {
     placeBand(
       nLeca,
       GRAIN_LECA,
-      0.045,
-      0.052,
+      0.034,
+      0.041,
       (_x, _z, r) => 0.072 + r,
-      () => 0.280,
-      1.35,
+      () => 0.220,
+      1.40,
       3,
       () => 0
     );
     placeBand(
       nChar,
       GRAIN_CHARCOAL,
-      0.040,
-      0.047,
-      () => 0.288,
-      () => 0.376,
-      1.05,
+      0.032,
+      0.039,
+      () => 0.225,
+      () => 0.295,
+      1.08,
       2,
       () => 0
     );
@@ -326,8 +326,8 @@ export class GranularWorld {
       GRAIN_HUMUS,
       0.046,
       0.054,
-      () => 0.386,
-      (x, z, r) => defaultTerrainHeight(x, z) - r * 0.35,
+      () => 0.305,
+      (x, z, r) => defaultTerrainHeight(x, z) - r * 0.30,
       0.92,
       7,
       () => {
@@ -338,10 +338,10 @@ export class GranularWorld {
     placeBand(
       nPeb,
       GRAIN_PEBBLE,
-      0.036,
-      0.044,
-      (x, z, r) => defaultTerrainHeight(x, z) + r * 0.50,
-      (x, z, r) => defaultTerrainHeight(x, z) + r * 0.90,
+      0.025,
+      0.033,
+      (x, z, r) => defaultTerrainHeight(x, z) + r * 0.45,
+      (x, z, r) => defaultTerrainHeight(x, z) + r * 0.85,
       0.85,
       1,
       () => {

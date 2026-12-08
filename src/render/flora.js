@@ -389,7 +389,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
   for (let ri = 0; ri < fitRosettes.length; ri++) {
     const r = fitRosettes[ri];
     const rGroup = new THREE.Group();
-    rGroup.position.set(r.x, terrainHeight(r.x, r.z) - 0.055, r.z);
+    rGroup.position.set(r.x, terrainHeight(r.x, r.z) - 0.095, r.z);
     fittoniaGroup.add(rGroup);
     fitGroups.push(rGroup);
     rGroup.add(buildDanglingRootsMesh(rootMat, 4, 0.17, 0.09, 40 + ri));
@@ -424,7 +424,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
       id: `proc_fit_${ri}`,
       kind: 'calathea',
       obj: rGroup,
-      radius: 0.12,
+      radius: 0.08,
       mass: 0.22,
       origLocalPos: rGroup.position.clone(),
       origLocalQuat: rGroup.quaternion.clone(),

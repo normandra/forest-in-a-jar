@@ -23,10 +23,10 @@ export function buildMicrofauna(worldRoot, surfaceHeightFn) {
   sprMesh.castShadow = false;
   group.add(sprMesh);
 
-  const isoGeo = new THREE.SphereGeometry(0.0085, 8, 6);
+  const isoGeo = new THREE.SphereGeometry(0.0102, 8, 6);
   isoGeo.scale(0.60, 0.34, 1.32);
   const isoMat = new THREE.MeshStandardMaterial({
-    color: 0xbeb9aa,
+    color: 0xd6d0c2,
     roughness: 0.50,
     metalness: 0.04,
     emissive: 0x000000,

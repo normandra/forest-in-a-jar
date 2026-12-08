@@ -540,11 +540,49 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const corkMat = new THREE.MeshStandardMaterial({
     map: textures.corkMap,
     normalMap: textures.corkNormal,
-    normalScale: new THREE.Vector2(0.82, 0.82),
+    normalScale: new THREE.Vector2(1.25, 1.25),
     vertexColors: true,
-    roughness: 0.88,
-    metalness: 0.02,
+    roughness: 0.92,
+    metalness: 0.01,
+    envMapIntensity: 0.45,
   });
+  corkMat.customProgramCacheKey = () => 'cork-pores-v1';
+  corkMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vCorkPos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCorkPos = position;`
+      );
+    shader.fragmentShader =
+      `varying vec3 vCorkPos;
+      float corkHash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.13, 0.19, 0.29));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float corkNoise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(corkHash(i + vec3(0.0,0.0,0.0)), corkHash(i + vec3(1.0,0.0,0.0)), f.x),
+              mix(corkHash(i + vec3(0.0,1.0,0.0)), corkHash(i + vec3(1.0,1.0,0.0)), f.x), f.y),
+          mix(mix(corkHash(i + vec3(0.0,0.0,1.0)), corkHash(i + vec3(1.0,0.0,1.0)), f.x),
+              mix(corkHash(i + vec3(0.0,1.0,1.0)), corkHash(i + vec3(1.0,1.0,1.0)), f.x), f.y),
+          f.z
+        );
+      }\n` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float cellMottle = corkNoise(vCorkPos * 26.0);
+        float lenticel = smoothstep(0.68, 0.88, corkNoise(vec3(vCorkPos.x * 16.0, vCorkPos.y * 54.0, vCorkPos.z * 16.0)));
+        float dampBase = smoothstep(0.04, -0.15, vCorkPos.y);
+        diffuseColor.rgb *= (0.86 + 0.24 * cellMottle) * (1.0 - 0.34 * lenticel) * (1.0 - 0.28 * dampBase);`
+      );
+  };
   const corkGroup = new THREE.Group();
   const corkMesh = new THREE.Mesh(corkGeo, corkMat);
   corkMesh.castShadow = true;

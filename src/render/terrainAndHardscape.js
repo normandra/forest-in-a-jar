@@ -224,13 +224,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   lecaInst.frustumCulled = false;
   group.add(lecaInst);
 
-  // 2. Live Individual Fractured Activated Charcoal Chips (matte striated wood-charcoal carbon)
-  const charGeo = createSmoothClodGeo(1, 7, 5, 0.34, 5.4);
+  // 2. Live Individual Fractured Activated Charcoal Chips (crisp flat-faceted striated carbon splinters)
+  const charGeo = createSmoothClodGeo(1, 5, 3, 0.42, 5.4);
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.90,
-    metalness: 0.0,
-    envMapIntensity: 0.03,
+    flatShading: true,
+    roughness: 0.56,
+    metalness: 0.08,
+    envMapIntensity: 0.16,
   });
   charMat.customProgramCacheKey = () => 'char-woodgrain-v1';
   charMat.onBeforeCompile = (shader) => {
@@ -262,12 +263,12 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   charInst.frustumCulled = false;
   group.add(charInst);
 
-  // 3. Dense 12-Crumb Organic Humus Clusters + World-Space 3D Micro-Grain Shader (strictly inside glass shell)
+  // 3. Dense 22-Crumb Angular Organic Humus Clusters + World-Space 3D Micro-Grain Shader (strictly inside glass shell)
   const humusGeo = createClusteredGranuleGeo(
-    makeClusterSpecs(isMobile ? 6 : 12, 0.24, 0.37, 0.52, 3.7),
-    6,
-    5,
-    0.20,
+    makeClusterSpecs(isMobile ? 8 : 22, 0.14, 0.26, 0.62, 3.7),
+    4,
+    3,
+    0.32,
     3.7
   );
   const humusMat = new THREE.MeshStandardMaterial({
@@ -599,29 +600,39 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           dummy.scale.set(r * 1.12, r * 0.96, r * 1.06);
           dummy.updateMatrix();
           lecaInst.setMatrixAt(cL, dummy.matrix);
-          const waterGlow = granular.py[i] < 0.19 && granular.insideJar[i] ? 0.70 : 1.0;
-          cTmp.setHSL(0.024 + hue * 0.024, 0.56 + hue * 0.14, (0.018 + hue * 0.022) * waterGlow);
+          const waterGlow = granular.py[i] < 0.21 && granular.insideJar[i] ? 0.64 : 1.0;
+          cTmp.setHSL(0.024 + hue * 0.028, 0.54 + hue * 0.16, (0.017 + hue * 0.024) * waterGlow);
           lecaInst.setColorAt(cL, cTmp);
           cL++;
         } else if (k === GRAIN_CHARCOAL && cC < capChar) {
-          dummy.scale.set(r * 1.24, r * 0.78, r * 1.12);
+          dummy.scale.set(r * 1.32, r * 0.68, r * 1.08);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
           cTmp.setHSL(0.60, 0.03, 0.0018 + hue * 0.0034);
           charInst.setColorAt(cC, cTmp);
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {
+          const rXZ = Math.hypot(granular.px[i], granular.pz[i]);
+          let pack = 1.0;
+          if (granular.insideJar[i] && rXZ > 0.88) {
+            const wallPress = Math.min(1, (rXZ - 0.88) / 0.14);
+            pack = 1.0 + wallPress * 0.14;
+            if (rXZ > 1.015) {
+              const pull = 1.015 / rXZ;
+              dummy.position.set(granular.px[i] * pull, granular.py[i], granular.pz[i] * pull);
+            }
+          }
           const depthFactor = granular.insideJar[i]
             ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.30) * 0.55))
             : 0.92;
           if (sk === 2) {
-            dummy.scale.set(r * 1.38, r * 1.12, r * 1.32);
+            dummy.scale.set(r * 1.38 * pack, r * 1.12 * pack, r * 1.32 * pack);
             cTmp.setHSL(0.060 + hue * 0.02, 0.56, (0.024 + hue * 0.018) * wetDark * depthFactor);
           } else if (sk === 1) {
-            dummy.scale.set(r * 1.48, r * 0.98, r * 1.36);
+            dummy.scale.set(r * 1.48 * pack, r * 0.98 * pack, r * 1.36 * pack);
             cTmp.setHSL(0.052 + hue * 0.02, 0.68, (0.020 + hue * 0.016) * wetDark * depthFactor);
           } else {
-            dummy.scale.set(r * 1.44, r * 1.24, r * 1.40);
+            dummy.scale.set(r * 1.44 * pack, r * 1.24 * pack, r * 1.40 * pack);
             cTmp.setHSL(0.048 + hue * 0.020, 0.68 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor);
           }
           dummy.updateMatrix();

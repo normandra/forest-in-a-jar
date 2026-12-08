@@ -99,46 +99,35 @@ function buildNormalizedNode(node, targetMaxDim, collectedMats = null) {
 }
 
 function clampInsideJar(obj, maxR = 0.90, maxY = 2.02) {
-  obj.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(obj);
-  const pMin = box.min;
-  const pMax = box.max;
-  const corners = [
-    [pMin.x, pMin.y, pMin.z],
-    [pMax.x, pMin.y, pMin.z],
-    [pMin.x, pMax.y, pMin.z],
-    [pMax.x, pMax.y, pMin.z],
-    [pMin.x, pMin.y, pMax.z],
-    [pMax.x, pMin.y, pMax.z],
-    [pMin.x, pMax.y, pMax.z],
-    [pMax.x, pMax.y, pMax.z],
-  ];
-  let worstR = 0;
-  for (const [cx, , cz] of corners) {
-    const r = Math.hypot(cx, cz);
-    if (r > worstR) worstR = r;
-  }
-  const ox = obj.position.x;
-  const oz = obj.position.z;
-  const oy = obj.position.y;
-  let shrinkXZ = 1.0;
-  let shrinkY = 1.0;
-  if (worstR > maxR) {
-    const excess = worstR - Math.hypot(ox, oz);
-    if (excess > 0.02) {
-      shrinkXZ = Math.min(shrinkXZ, Math.max(0.42, (maxR - Math.hypot(ox, oz)) / excess));
+  const vTmp = new THREE.Vector3();
+  for (let pass = 0; pass < 3; pass++) {
+    obj.updateMatrixWorld(true);
+    let worstRatioR = 0;
+    let maxVertY = -Infinity;
+    obj.traverse((child) => {
+      if (!child.isMesh || !child.geometry?.attributes?.position) return;
+      const pos = child.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 600));
+      for (let i = 0; i < pos.count; i += step) {
+        vTmp.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+        const allowedR = vTmp.y <= 1.90
+          ? maxR
+          : Math.min(maxR, Math.max(0.56, 1.04 - (vTmp.y - 1.90) * 0.44));
+        const ratioR = Math.hypot(vTmp.x, vTmp.z) / Math.max(0.25, allowedR);
+        if (ratioR > worstRatioR) worstRatioR = ratioR;
+        if (vTmp.y > maxVertY) maxVertY = vTmp.y;
+      }
+    });
+    if (worstRatioR <= 1.0 && maxVertY <= maxY) break;
+    if (worstRatioR > 1.0) {
+      obj.position.x *= 0.88;
+      obj.position.z *= 0.88;
+      obj.scale.multiplyScalar(Math.max(0.55, 0.96 / worstRatioR));
     }
-  }
-  if (pMax.y > maxY) {
-    const h = pMax.y - oy;
-    if (h > 0.05) {
-      shrinkY = Math.min(shrinkY, Math.max(0.45, (maxY - oy) / h));
+    if (maxVertY > maxY) {
+      const denom = Math.max(0.05, maxVertY - obj.position.y);
+      obj.scale.y *= Math.max(0.55, (maxY - obj.position.y) / denom);
     }
-  }
-  if (shrinkXZ < 0.995 || shrinkY < 0.995) {
-    obj.scale.x *= shrinkXZ;
-    obj.scale.z *= shrinkXZ;
-    obj.scale.y *= shrinkY;
   }
 }
 
@@ -517,9 +506,15 @@ export class PhotorealismLoader {
           const chunkIdx = Math.floor(rng() * chunks.length);
           const ch = chunks[chunkIdx];
           const ang = rng() * Math.PI * 2;
-          const rOff = Math.sqrt(rng()) * (ch.r * 1.15);
-          const lx = Math.cos(ang) * rOff;
-          const lz = Math.sin(ang) * rOff;
+          const rOff = Math.sqrt(rng()) * (ch.r * 0.90);
+          let lx = Math.cos(ang) * rOff;
+          let lz = Math.sin(ang) * rOff;
+          const wr = Math.hypot(ch.obj.position.x + lx, ch.obj.position.z + lz);
+          if (wr > 0.96) {
+            const pull = 0.96 / wr;
+            lx = (ch.obj.position.x + lx) * pull - ch.obj.position.x;
+            lz = (ch.obj.position.z + lz) * pull - ch.obj.position.z;
+          }
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
           const ly = Math.max(-0.01, domeFrac * ch.r * 0.32 - 0.015);
 
@@ -556,12 +551,12 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.18, z: -0.18, dim: 1.48, sx: 0.68, sy: 1.85, yaw: 0.35, tilt: 0.05 },
-        { x: 0.18, z: -0.14, dim: 1.40, sx: 0.68, sy: 1.80, yaw: 2.05, tilt: 0.06 },
-        { x: 0.0, z: -0.24, dim: 1.35, sx: 0.68, sy: 1.75, yaw: 1.15, tilt: 0.04 },
-        { x: -0.32, z: 0.04, dim: 1.05, sx: 0.78, sy: 1.35, yaw: 4.30, tilt: 0.07 },
-        { x: 0.16, z: -0.26, dim: 0.96, sx: 0.78, sy: 1.32, yaw: 3.10, tilt: 0.06 },
-        { x: -0.10, z: -0.04, dim: 0.90, sx: 0.78, sy: 1.28, yaw: 5.20, tilt: 0.05 },
+        { x: -0.26, z: -0.28, dim: 1.46, sx: 0.78, sy: 1.98, yaw: 0.40, tilt: 0.06 },
+        { x: 0.04, z: -0.34, dim: 1.42, sx: 0.78, sy: 1.92, yaw: 2.00, tilt: 0.07 },
+        { x: -0.08, z: -0.14, dim: 1.32, sx: 0.76, sy: 1.80, yaw: 1.15, tilt: 0.05 },
+        { x: -0.34, z: 0.04, dim: 0.96, sx: 0.72, sy: 1.32, yaw: 4.30, tilt: 0.06 },
+        { x: 0.34, z: -0.02, dim: 0.92, sx: 0.72, sy: 1.28, yaw: 3.10, tilt: 0.05 },
+        { x: 0.02, z: -0.02, dim: 0.86, sx: 0.72, sy: 1.24, yaw: 5.20, tilt: 0.04 },
       ];
       const ferns = [];
       const mats = [];
@@ -580,23 +575,23 @@ export class PhotorealismLoader {
         pivot.rotation.x = pl.tilt;
         pivot.add(fernObj);
         root.add(pivot);
-        clampInsideJar(root, 0.90, 2.34);
+        clampInsideJar(root, 0.84, 2.42);
         ferns.push({ id: `photo_fern_${i}`, root, pivot, baseTilt: pl.tilt, yaw: pl.yaw, phase: i * 1.9 });
 
         this.onRegisterProp?.({
           id: `photo_fern_${i}`,
           kind: 'fern',
           obj: root,
-          radius: 0.14,
+          radius: 0.085,
           mass: 0.25,
           origLocalPos: root.position.clone(),
           origLocalQuat: root.quaternion.clone(),
         });
       }
       for (const m of mats) {
-        m.color = new THREE.Color(0xa8dc7a);
+        m.color = new THREE.Color(0x8ec864);
         m.emissive = new THREE.Color(0x0f2a08);
-        m.emissiveIntensity = 0.04;
+        m.emissiveIntensity = 0.06;
         m.roughness = 0.36;
         m.envMapIntensity = 0.85;
       }
@@ -630,20 +625,20 @@ export class PhotorealismLoader {
         const plantObj = buildNormalizedNode(src, pl.dim, mats);
         const root = new THREE.Group();
         const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
-        root.position.set(pl.x, soilY - 0.055, pl.z);
+        root.position.set(pl.x, soilY - 0.085, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.pitch;
         pivot.add(plantObj);
         root.add(pivot);
-        clampInsideJar(root, 0.88, 1.88);
+        clampInsideJar(root, 0.82, 1.84);
         calathea.push({ id: `photo_calathea_${i}`, root, pivot, basePitch: pl.pitch, yaw: pl.yaw, phase: i * 2.3 });
 
         this.onRegisterProp?.({
           id: `photo_calathea_${i}`,
           kind: 'calathea',
           obj: root,
-          radius: 0.12,
+          radius: 0.08,
           mass: 0.22,
           origLocalPos: root.position.clone(),
           origLocalQuat: root.quaternion.clone(),

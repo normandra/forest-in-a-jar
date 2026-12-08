@@ -104,18 +104,46 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   penumbraShadow.position.y = 0.0015;
   scene.add(penumbraShadow);
 
-  const causticMat = new THREE.MeshBasicMaterial({
-    map: textures.particleSprite,
-    color: 0xd99b44,
+  const causticUniforms = {
+    uOpacity: { value: 0.14 },
+    uSunXZ: { value: new THREE.Vector2(0.75, 0.65) },
+  };
+  const causticMat = new THREE.ShaderMaterial({
+    uniforms: causticUniforms,
     transparent: true,
-    opacity: 0.11,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      uniform vec2 uSunXZ;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        vec2 sDir = normalize(-uSunXZ + vec2(1e-5));
+        float ring = exp(-pow((r - 0.68) * 5.2, 2.0));
+        float innerSoft = exp(-pow((r - 0.54) * 3.8, 2.0)) * 0.45;
+        float crescent = pow(max(0.0, dot(normalize(p + vec2(1e-5)), sDir)), 1.6);
+        float edgeFade = smoothstep(1.0, 0.72, r);
+        float focusGlow = (ring + innerSoft) * crescent * edgeFade;
+        vec3 tint = mix(vec3(0.92, 0.76, 0.44), vec3(0.78, 0.94, 0.84), smoothstep(0.55, 0.82, r));
+        gl_FragColor = vec4(tint * focusGlow, clamp(focusGlow * uOpacity, 0.0, 0.18));
+      }
+    `,
   });
-  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32), causticMat);
+  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), causticMat);
   causticDisc.rotation.x = -Math.PI / 2;
-  causticDisc.position.set(-0.9, 0.005, -0.7);
+  causticDisc.position.set(-0.42, 0.004, -0.32);
   scene.add(causticDisc);
+  let jarBaseX = 0;
+  let jarBaseZ = 0;
 
   // --- Lights ---
   const sunLight = new THREE.DirectionalLight(0xfff1d6, 3.1);
@@ -245,6 +273,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       const visible = physState.glassState !== 'shattered';
       contactShadow.visible = visible;
       penumbraShadow.visible = visible;
+      causticDisc.visible = visible;
+      jarBaseX = jp.x;
+      jarBaseZ = jp.z;
       contactShadow.position.set(jp.x, 0.002, jp.z);
       penumbraShadow.position.set(jp.x - 0.14, 0.0015, jp.z - 0.10);
       const lift = Math.max(0, jp.y);
@@ -311,13 +342,14 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       beamMesh.lookAt(0, 0.9, 0);
       beamMesh.rotateX(Math.PI / 2);
 
-      // Glass caustic projection slides opposite sun direction on tabletop
+      // Glass refractive caustic crescent slides opposite sun direction on tabletop
+      causticUniforms.uSunXZ.value.set(sunLight.position.x, sunLight.position.z);
       causticDisc.position.set(
-        -sunLight.position.x * 0.24,
-        0.005,
-        -sunLight.position.z * 0.24
+        jarBaseX - sunLight.position.x * 0.075,
+        0.004,
+        jarBaseZ - sunLight.position.z * 0.075
       );
-      causticMat.opacity = Math.max(0.015, dayVis * 0.11);
+      causticUniforms.uOpacity.value = Math.min(0.18, Math.max(0.02, dayVis * 0.16));
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;

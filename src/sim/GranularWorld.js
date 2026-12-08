@@ -836,10 +836,10 @@ export class GranularWorld {
     const jarFrameMove = Math.hypot(jarFrameDx, jarFrameDy, jarFrameDz);
     const jarMoving =
       !intact ||
-      jarSpeed >= 0.04 ||
-      tiltRad >= 0.035 ||
-      jarAngDelta >= 1e-4 ||
-      jarFrameMove >= 0.0015;
+      jarSpeed >= 0.08 ||
+      tiltRad >= 0.05 ||
+      jarAngDelta >= 0.002 ||
+      jarFrameMove >= 0.004;
     if (jarMoving) {
       this.wakeAll(intact);
     }
@@ -1083,8 +1083,16 @@ export class GranularWorld {
                         const gIm = this.invMass[gi];
                         const pIm = p.invMass * 0.45;
                         const wSum = gIm + pIm || 1;
+                        const rootedAnchor =
+                          p.uprightStrength > 0 &&
+                          p.rootBurial > 0.5 &&
+                          intact &&
+                          tiltRad < 0.15 &&
+                          allowSleep
+                            ? 0.20
+                            : 1.0;
                         const gw = (gIm / wSum) * 0.78;
-                        const pw = (pIm / wSum) * 0.78;
+                        const pw = (pIm / wSum) * 0.78 * rootedAnchor;
 
                         this.px[gi] += nx * pen * gw;
                         this.py[gi] += ny * pen * gw;
@@ -1284,10 +1292,12 @@ export class GranularWorld {
                 p.insideJar = false;
               } else {
                 const effR =
-                  p.kind === 'fern' || p.kind === 'calathea'
-                    ? 0.28
+                  p.kind === 'fern'
+                    ? 0.50
+                    : p.kind === 'calathea'
+                    ? 0.42
                     : p.kind === 'moss'
-                    ? Math.max(0.16, boundR)
+                    ? Math.max(0.18, boundR)
                     : Math.min(0.24, boundR * 0.72);
                 const maxR = Math.max(0.08, jarInnerRadiusAtY(clamp(loc.y, 0.05, 2.88)) - effR);
                 if (rr > maxR && rr > 1e-6) {

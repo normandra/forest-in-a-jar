@@ -491,9 +491,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const basePuckMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(1.08, 1.04, 0.068, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0x386a5a,
+      color: 0x22443a,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.34,
       depthWrite: false,
       roughness: 0.03,
       metalness: 0.04,
@@ -508,9 +508,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const baseRimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(1.07, 0.018, 10, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0x82b8a6,
+      color: 0x6da494,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.20,
       depthWrite: false,
       roughness: 0.04,
       clearcoat: 1.0,
@@ -525,9 +525,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const heelMeniscusMesh = new THREE.Mesh(
     new THREE.TorusGeometry(1.092, 0.014, 10, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0x5a9a86,
+      color: 0x467e6e,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.18,
       depthWrite: false,
       roughness: 0.03,
       clearcoat: 1.0,

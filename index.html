@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="81">
+<html lang="en" data-build="82">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -25,7 +25,7 @@
         "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=79",
         "./src/render/flora.js": "./src/render/flora.js?v=81",
         "./src/render/microfauna.js": "./src/render/microfauna.js?v=48",
-        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=81",
+        "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=82",
         "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=69",
         "./src/render/PhotorealismLoader.js": "./src/render/PhotorealismLoader.js?v=79",
         "./src/render/PostEffects.js": "./src/render/PostEffects.js?v=80",
@@ -253,14 +253,14 @@
             <li><strong>Thermodynamics &amp; Dew Condensation:</strong> Solves coupled <code>T_air</code>, <code>T_soil</code>, <code>T_leaf</code>, and directional <code>T_glass_sun</code> / <code>T_glass_shade</code>. When wall temperature drops below the Magnus–Tetens dew point, vapor condenses onto glass; a live 2D fluid-droplet simulator coalesces beads (<code>r_new = √(r₁² + r₂²)</code>) and slides gravity trails that wipe clear streaks.</li>
             <li><strong>Plant Physiology (Farquhar FvCB + Medlyn):</strong> C₃ assimilation <code>A = min(W_c, W_j, W_p) − R_d</code> with Arrhenius thermal kinetics, Medlyn optimal stomatal conductance <code>g_s</code>, water-stress factor <code>β(ψ)</code> driving <em>Fittonia</em> leaf turgor, and backlit Subsurface Scattering (SSS) foliage shading.</li>
             <li><strong>Biogeochemistry &amp; Clean-Up Crew ABM:</strong> Closed-loop stoichiometric C / O₂ / N cycling (mineralization → nitrification <code>NH₄⁺ → NO₃⁻</code>) paired with autonomous chemotactic <em>Collembola</em> (springtails grazing mold blooms) and <em>Trichorhina tomentosa</em> (dwarf white isopods fragmenting leaf litter into frass).</li>
-            <li><strong>3D Rigid-Body Physics (Rapier3D WASM):</strong> Dual non-inertial <code>worldExternal</code> / <code>worldInternal</code> WebAssembly solver simulates the bottom-weighted glass jar on the walnut tabletop, dynamic cork stopper pop-out &amp; bounce, exact <code>terrainHeight</code> trimesh + boulder/bogwood collisions, sloshing perched water, condensation droplet slip, and springtail startle jumps.</li>
-            <li><strong>Photogrammetry, HDRI &amp; Optical Rendering:</strong> Real CC0 Poly Haven photogrammetry scans (<code>moss_01</code>, <code>fern_02</code>, <code>calathea_orbifolia_01</code>, <code>rock_moss_set_01</code>, <code>dry_branches_medium_01</code>), 1K PBR AO/Roughness/Normal surfaces, 32-bit HDRI probes with <code>AgXToneMapping</code>, desktop <code>GTAOPass</code> + <code>BokehPass</code>, and 32-sample progressive thin-lens photography.</li>
+            <li><strong>Unified 3D Physics (Rapier3D WASM + XPBD GranularWorld):</strong> Couples a Rapier3D external rigid-body solver (bottom-weighted glass jar, beveled cork stopper, walnut tabletop, and exact curved glass shards) with a 100% live typed-array XPBD granular solver featuring moisture-coupled capillary bridge friction &amp; cohesion across LECA, activated charcoal, ABG loam, pebbles, moss sod-chunks, boulders, bogwood, ferns, and calathea—with zero static-to-dynamic mesh substitution across orbit, <em>Poke / Push</em> sculpting, tilt, pour, and glass shatter.</li>
+            <li><strong>Photogrammetry, HDRI &amp; Optical Rendering:</strong> Real CC0 Poly Haven photogrammetry scans (<code>moss_01</code>, <code>fern_02</code>, <code>calathea_orbifolia_01</code>, <code>rock_moss_set_01</code>, <code>dry_branches_medium_01</code>), 1K PBR AO/Roughness/Normal surfaces, 32-bit HDRI probes with <code>AgXToneMapping</code>, desktop 4× MSAA <code>alphaToCoverage</code> + <code>GTAOPass</code> + <code>BokehPass</code>, and 32-sample linear-light progressive thin-lens photography.</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=81"></script>
+  <script type="module" src="./src/main.js?v=82"></script>
 </body>
 </html>

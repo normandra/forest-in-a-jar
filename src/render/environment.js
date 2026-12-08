@@ -72,7 +72,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     metalness: 0.04,
     envMapIntensity: 0.95,
   });
-  const tableGeo = new THREE.CylinderGeometry(18.0, 18.0, 0.3, 64);
+  const tableGeo = new THREE.CylinderGeometry(28.0, 28.0, 0.3, 64);
   tableGeo.setAttribute('uv2', tableGeo.attributes.uv.clone());
   const tableMesh = new THREE.Mesh(tableGeo, tableMat);
   tableMesh.position.y = -0.15;

@@ -51,7 +51,7 @@ function createRng(seed = 9103) {
   };
 }
 
-function buildNormalizedNode(node, targetMaxDim, collectedMats = null) {
+function buildNormalizedNode(node, targetMaxDim, collectedMats = null, cloneMaterial = false) {
   const clone = node.clone(true);
   clone.position.set(0, 0, 0);
   clone.rotation.set(0, 0, 0);
@@ -77,6 +77,11 @@ function buildNormalizedNode(node, targetMaxDim, collectedMats = null) {
     child.castShadow = true;
     child.receiveShadow = true;
     if (child.material) {
+      if (cloneMaterial) {
+        child.material = Array.isArray(child.material)
+          ? child.material.map((m) => m.clone())
+          : child.material.clone();
+      }
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
         m.envMapIntensity = 1.15;
@@ -237,9 +242,9 @@ export class PhotorealismLoader {
     let ok = true;
     const [woodRes, floorRes] = await Promise.allSettled([
       Promise.all([
-        this._loadTex(TEXTURE_SETS.woodTable.diff, true, 5.5),
-        this._loadTex(TEXTURE_SETS.woodTable.nor, false, 5.5),
-        this._loadTex(TEXTURE_SETS.woodTable.arm, false, 5.5),
+        this._loadTex(TEXTURE_SETS.woodTable.diff, true, 8.5),
+        this._loadTex(TEXTURE_SETS.woodTable.nor, false, 8.5),
+        this._loadTex(TEXTURE_SETS.woodTable.arm, false, 8.5),
       ]),
       Promise.all([
         this._loadTex(TEXTURE_SETS.forestGround.diff, true, 1.4),
@@ -562,10 +567,22 @@ export class PhotorealismLoader {
       const mats = [];
       const gw = this.physics?.granular;
 
+      const fernTints = [0x9ad468, 0x8cc85c, 0x6ea84c, 0x78b454, 0xa8dc72, 0x7cb858];
+      const fernRough = [0.34, 0.36, 0.42, 0.40, 0.30, 0.38];
+
       for (let i = 0; i < placements.length; i++) {
         const pl = placements[i];
         const src = meshes[i % meshes.length];
-        const fernObj = buildNormalizedNode(src, pl.dim, mats);
+        const perMats = [];
+        const fernObj = buildNormalizedNode(src, pl.dim, perMats, true);
+        for (const m of perMats) {
+          m.color = new THREE.Color(fernTints[i % fernTints.length]);
+          m.emissive = new THREE.Color(0x0f2a08);
+          m.emissiveIntensity = 0.06;
+          m.roughness = fernRough[i % fernRough.length];
+          m.envMapIntensity = 0.85;
+          if (!mats.includes(m)) mats.push(m);
+        }
         fernObj.scale.set(pl.sx, pl.sy, pl.sx);
         const root = new THREE.Group();
         const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
@@ -587,13 +604,6 @@ export class PhotorealismLoader {
           origLocalPos: root.position.clone(),
           origLocalQuat: root.quaternion.clone(),
         });
-      }
-      for (const m of mats) {
-        m.color = new THREE.Color(0x8ec864);
-        m.emissive = new THREE.Color(0x0f2a08);
-        m.emissiveIntensity = 0.06;
-        m.roughness = 0.36;
-        m.envMapIntensity = 0.85;
       }
 
       this.flora.registerPhotogrammetryFlora({ ferns, materials: mats });
@@ -619,10 +629,22 @@ export class PhotorealismLoader {
       const mats = [];
       const gw = this.physics?.granular;
 
+      const calTints = [0xb8e490, 0x98cc76, 0xa8da82];
+      const calRough = [0.30, 0.36, 0.32];
+
       for (let i = 0; i < placements.length; i++) {
         const pl = placements[i];
         const src = meshes[i % meshes.length];
-        const plantObj = buildNormalizedNode(src, pl.dim, mats);
+        const perMats = [];
+        const plantObj = buildNormalizedNode(src, pl.dim, perMats, true);
+        for (const m of perMats) {
+          m.color = new THREE.Color(calTints[i % calTints.length]);
+          m.emissive = new THREE.Color(0x0d2608);
+          m.emissiveIntensity = 0.04;
+          m.roughness = calRough[i % calRough.length];
+          m.envMapIntensity = 0.90;
+          if (!mats.includes(m)) mats.push(m);
+        }
         const root = new THREE.Group();
         const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
         root.position.set(pl.x, soilY - 0.085, pl.z);
@@ -643,13 +665,6 @@ export class PhotorealismLoader {
           origLocalPos: root.position.clone(),
           origLocalQuat: root.quaternion.clone(),
         });
-      }
-      for (const m of mats) {
-        m.color = new THREE.Color(0xb8e492);
-        m.emissive = new THREE.Color(0x0d2608);
-        m.emissiveIntensity = 0.04;
-        m.roughness = 0.32;
-        m.envMapIntensity = 0.90;
       }
 
       this.flora.registerPhotogrammetryFlora({ calathea, materials: mats });

@@ -88,6 +88,34 @@ class CondensationSimulator {
     this._gridU = 16;
     this._gridY = 10;
     this._buckets = Array.from({ length: this._gridU * this._gridY }, () => []);
+
+    this.patchMask = new Float32Array(this.fogW * this.fogH);
+    for (let j = 0; j < this.fogH; j++) {
+      const v = j / (this.fogH - 1);
+      const band = Math.sin(v * Math.PI);
+      for (let i = 0; i < this.fogW; i++) {
+        const a = (i / this.fogW) * Math.PI * 2;
+        const m =
+          0.55 +
+          0.24 * Math.sin(a * 3.0 + v * 4.2 + 0.7) +
+          0.14 * Math.cos(a * 7.0 - v * 6.5 + 1.9) +
+          0.09 * Math.sin(a * 11.0 + v * 9.0);
+        const mask = Math.min(1.15, Math.max(0.25, m));
+        this.patchMask[j * this.fogW + i] = mask;
+        const frontCool = Math.max(0, Math.cos(a - 1.1));
+        this.fog[j * this.fogW + i] = Math.min(0.86, 0.72 * band * mask * (0.86 - frontCool * 0.42));
+      }
+    }
+    const streakUs = [0.12, 0.44, 0.61, 0.78, 0.89];
+    for (const su of streakUs) {
+      const ci = Math.floor(su * this.fogW) % this.fogW;
+      const jStart = Math.floor(0.18 * this.fogH);
+      const jEnd = Math.floor(0.88 * this.fogH);
+      for (let j = jStart; j <= jEnd; j++) {
+        this.fog[j * this.fogW + ci] *= 0.08;
+        this.fog[j * this.fogW + ((ci + 1) % this.fogW)] *= 0.35;
+      }
+    }
     this.paintMistTexture();
   }
 
@@ -109,11 +137,11 @@ class CondensationSimulator {
         const u = i / fw;
         const ang = u * Math.PI * 2;
         const sunFacing = Math.max(0, Math.cos(ang - sunDirBias - 0.5));
+        const idx = j * fw + i;
         const targetFog = Math.max(
           0,
-          Math.min(0.85, condNorm * band * (0.85 - sunFacing * (0.28 + sunClearing)))
+          Math.min(0.92, condNorm * band * this.patchMask[idx] * (0.90 - sunFacing * (0.38 + sunClearing)))
         );
-        const idx = j * fw + i;
         this.fog[idx] += (targetFog - this.fog[idx]) * dt * 1.4;
       }
     }
@@ -151,7 +179,7 @@ class CondensationSimulator {
         const wi = Math.max(0, Math.min(fw - 1, Math.floor(d.u * fw)));
         const wj = Math.max(0, Math.min(fh - 1, Math.floor((1 - (d.y - 0.92) / 1.56) * fh)));
         if (wj >= 0 && wj < fh) {
-          this.fog[wj * fw + wi] *= 0.06;
+          this.fog[wj * fw + wi] *= 0.04;
           if (wj > 0) this.fog[(wj - 1) * fw + wi] *= 0.22;
         }
       } else {
@@ -231,8 +259,8 @@ class CondensationSimulator {
       data[p] = 228;
       data[p + 1] = 242;
       data[p + 2] = 238;
-      // Subtle humid cool-wall condensation veil (max alpha ~0.082 so close-ups stay crisp)
-      data[p + 3] = Math.round(f * 21);
+      // Subtle cool-wall micro-fog patches with clear sunlit front window and gravity drip streaks
+      data[p + 3] = Math.round(Math.pow(f, 1.15) * 36);
     }
     this.mistCtx.putImageData(this.mistImg, 0, 0);
     this.mistTexture.needsUpdate = true;

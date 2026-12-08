@@ -23,7 +23,18 @@ export function buildMicrofauna(worldRoot, surfaceHeightFn) {
   sprMesh.castShadow = false;
   group.add(sprMesh);
 
-  const isoGeo = new THREE.SphereGeometry(0.0102, 8, 6);
+  const isoGeo = new THREE.SphereGeometry(0.0102, 10, 12);
+  const isoPos = isoGeo.attributes.position;
+  for (let i = 0; i < isoPos.count; i++) {
+    const px = isoPos.getX(i);
+    const py = isoPos.getY(i);
+    const pz = isoPos.getZ(i);
+    if (py > 0) {
+      const rib = 1.0 + 0.09 * Math.sin(pz * 520.0);
+      isoPos.setXYZ(i, px * rib, py * (0.96 + 0.06 * Math.sin(pz * 520.0)), pz);
+    }
+  }
+  isoGeo.computeVertexNormals();
   isoGeo.scale(0.60, 0.34, 1.32);
   const isoMat = new THREE.MeshStandardMaterial({
     color: 0xd6d0c2,

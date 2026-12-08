@@ -129,7 +129,15 @@ export class SceneManager {
     for (const item of this.hardscape.propItems || []) {
       this.registerPropVisual(item);
     }
+    const gw = this.physics.granular;
     for (const item of this.flora.propItems || []) {
+      if (gw && (item.kind === 'moss' || item.id === 'proc_fit_1')) {
+        const soilY = gw.sampleSoilY(item.origLocalPos.x, item.origLocalPos.z, item.origLocalPos.y);
+        const embed = item.kind === 'moss' ? 0.048 : 0.024;
+        const seatedY = soilY - embed;
+        item.origLocalPos.y = seatedY;
+        item.obj.position.y = seatedY;
+      }
       this.registerPropVisual(item);
     }
 

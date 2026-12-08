@@ -715,17 +715,17 @@ export class PhotorealismLoader {
           const wz = ch.obj.position.z + lz;
           const distLeft2 = (wx + 0.44) * (wx + 0.44) + (wz - 0.34) * (wz - 0.34);
           const distRight2 = (wx - 0.46) * (wx - 0.46) + (wz - 0.28) * (wz - 0.28);
-          const distCollar2 = (wx - 0.05) * (wx - 0.05) + (wz - 0.22) * (wz - 0.22);
+          const distCollar2 = (wx - 0.04) * (wx - 0.04) + (wz - 0.24) * (wz - 0.24);
           const moundLift =
-            0.072 * Math.exp(-distLeft2 / 0.17) +
-            0.058 * Math.exp(-distRight2 / 0.16) +
-            0.032 * Math.exp(-distCollar2 / 0.09);
+            0.068 * Math.exp(-distLeft2 / 0.17) +
+            0.056 * Math.exp(-distRight2 / 0.16) -
+            0.024 * Math.exp(-distCollar2 / 0.085);
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
-          const ly = Math.max(-0.01, domeFrac * ch.r * 0.36 + moundLift - 0.012);
+          const ly = Math.max(-0.022, domeFrac * ch.r * 0.34 + moundLift - 0.014);
 
           dummy.position.set(lx, ly, lz);
           dummy.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.35);
-          const s = (0.88 + rng() * 0.92) * (1.0 + moundLift * 3.2);
+          const s = (0.88 + rng() * 0.92) * Math.max(0.75, 1.0 + moundLift * 3.0);
           dummy.scale.set(s, s * (0.85 + rng() * 0.4), s);
           dummy.updateMatrix();
 

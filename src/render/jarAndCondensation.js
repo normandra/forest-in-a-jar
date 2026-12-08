@@ -369,7 +369,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       varying vec3 vViewPos;
       varying vec3 vNormalW;
       varying vec3 vViewDirW;
+      varying float vLocalY;
       void main() {
+        vLocalY = position.y;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vNormalW = normalize(mat3(modelMatrix) * normal);
         vViewDirW = normalize(cameraPosition - wp.xyz + vec3(1e-5));
@@ -385,11 +387,12 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       varying vec3 vViewPos;
       varying vec3 vNormalW;
       varying vec3 vViewDirW;
+      varying float vLocalY;
       void main() {
         vec3 N = normalize(vNormalV + vec3(1e-5));
         vec3 V = normalize(vViewPos + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = 0.02 + 0.98 * pow(max(0.0001, 1.0 - ndv), 4.6) * 0.72;
+        float fresnel = 0.006 + 0.994 * pow(max(0.0001, 1.0 - ndv), 5.0) * 0.62;
         float innerDark = smoothstep(0.72, 0.86, 1.0 - ndv) * (1.0 - smoothstep(0.86, 0.96, 1.0 - ndv));
         vec3 rimCol = mix(uRimColor, vec3(0.42, 0.68, 0.58), innerDark * 0.65);
 
@@ -402,14 +405,25 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float mullionH = smoothstep(0.025, 0.055, abs(R.y - 0.26));
         float mullionV = smoothstep(0.022, 0.050, abs(R.z - 0.54));
         float mullionMask = 0.22 + 0.78 * mullionH * mullionV;
-        float band1 = smoothstep(0.945, 0.992, dot(R, winDir1)) * 0.42 * mullionMask;
-        float band2 = smoothstep(0.925, 0.990, dot(R, winDir2)) * 0.35;
+        float band1 = smoothstep(0.945, 0.992, dot(R, winDir1)) * 0.36 * mullionMask;
+        float band2 = smoothstep(0.925, 0.990, dot(R, winDir2)) * 0.28;
         vec3 skyDir = normalize(vec3(0.22, 0.88, 0.42));
         float shoulderMask = smoothstep(0.22, 0.62, NW.y);
-        float bandSky = smoothstep(0.84, 0.975, dot(R, skyDir)) * 0.26 * shoulderMask;
+        float bandSky = smoothstep(0.84, 0.975, dot(R, skyDir)) * 0.24 * shoulderMask;
 
-        vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2 + vec3(0.98, 0.99, 1.0) * bandSky;
-        float alpha = clamp(fresnel + band1 + band2 + bandSky, 0.0, 0.92);
+        vec2 Rh = normalize(R.xz + vec2(1e-5));
+        float cylMask = smoothstep(0.14, 0.34, vLocalY) * (1.0 - smoothstep(2.18, 2.52, vLocalY));
+        float pitchMask = smoothstep(-0.46, -0.18, R.y) * (1.0 - smoothstep(0.32, 0.62, R.y));
+        float vertWinRight = pow(clamp(dot(Rh, normalize(vec2(0.84, 0.54))), 0.0, 1.0), 42.0) * 0.34 * cylMask * pitchMask;
+        float vertWinLeft  = pow(clamp(dot(Rh, normalize(vec2(-0.86, 0.50))), 0.0, 1.0), 34.0) * 0.24 * cylMask * pitchMask;
+        float vertMullion = 0.35 + 0.65 * smoothstep(0.03, 0.09, abs(vLocalY - 1.38));
+        vertWinRight *= vertMullion;
+
+        vec3 col = rimCol * fresnel
+          + vec3(1.0, 0.99, 0.95) * (band1 + vertWinRight)
+          + vec3(0.86, 0.93, 1.0) * (band2 + vertWinLeft)
+          + vec3(0.98, 0.99, 1.0) * bandSky;
+        float alpha = clamp(fresnel + band1 + band2 + bandSky + vertWinRight + vertWinLeft, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -676,7 +690,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     metalness: 0.01,
     envMapIntensity: 0.36,
   });
-  corkMat.customProgramCacheKey = () => 'cork-pores-v2';
+  corkMat.customProgramCacheKey = () => 'cork-pores-v3';
   corkMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vCorkPos;\n' +
@@ -709,13 +723,14 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         `#include <color_fragment>
         float cellMottle = corkNoise(vCorkPos * 34.0);
         float microPit = smoothstep(0.72, 0.90, corkNoise(vCorkPos * 78.0));
-        float dampBase = smoothstep(0.04, -0.15, vCorkPos.y);
-        diffuseColor.rgb *= (0.84 + 0.28 * cellMottle) * (1.0 - 0.24 * microPit) * (1.0 - 0.30 * dampBase);`
+        float dampBase = smoothstep(0.03, -0.16, vCorkPos.y);
+        float lipPinch = exp(-pow((vCorkPos.y + 0.015) * 18.0, 2.0));
+        diffuseColor.rgb *= (0.84 + 0.28 * cellMottle) * (1.0 - 0.24 * microPit) * (1.0 - 0.42 * dampBase) * (1.0 - 0.16 * lipPinch);`
       );
   };
   const corkGroup = new THREE.Group();
   const corkMesh = new THREE.Mesh(corkGeo, corkMat);
-  corkMesh.castShadow = true;
+  corkMesh.castShadow = false;
   corkMesh.receiveShadow = true;
   corkGroup.add(corkMesh);
 

@@ -122,6 +122,19 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   penumbraShadow.position.y = 0.0015;
   scene.add(penumbraShadow);
 
+  const jarCastShadowMat = new THREE.MeshBasicMaterial({
+    map: textures.particleSprite,
+    color: 0x050301,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+  });
+  const jarCastShadow = new THREE.Mesh(new THREE.CircleGeometry(1.48, 48), jarCastShadowMat);
+  jarCastShadow.rotation.x = -Math.PI / 2;
+  jarCastShadow.position.set(0.45, 0.0012, -0.22);
+  jarCastShadow.scale.set(1.38, 0.96, 1);
+  scene.add(jarCastShadow);
+
   const causticUniforms = {
     uOpacity: { value: 0.14 },
     uSunXZ: { value: new THREE.Vector2(0.75, 0.65) },
@@ -166,6 +179,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   scene.add(causticDisc);
   let jarBaseX = 0;
   let jarBaseZ = 0;
+  let jarLift = 0;
   let causticTiltFade = 1.0;
 
   // --- Lights ---
@@ -182,6 +196,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   sunLight.shadow.camera.bottom = -2.4;
   sunLight.shadow.bias = -0.00035;
   sunLight.shadow.normalBias = 0.015;
+  sunLight.shadow.radius = 4.2;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(0xaecae8, 0x262018, 0.72);
@@ -298,12 +313,14 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       const visible = physState.glassState !== 'shattered';
       contactShadow.visible = visible;
       penumbraShadow.visible = visible;
+      jarCastShadow.visible = visible;
       causticDisc.visible = visible;
       jarBaseX = jp.x;
       jarBaseZ = jp.z;
       contactShadow.position.set(jp.x, 0.002, jp.z);
       penumbraShadow.position.set(jp.x - 0.14, 0.0015, jp.z - 0.10);
       const lift = Math.max(0, jp.y);
+      jarLift = lift;
       const jq = physState.jarQuat || { x: 0, y: 0, z: 0, w: 1 };
       const upY = Math.max(0, 1 - 2 * (jq.x * jq.x + jq.z * jq.z));
       causticTiltFade = Math.max(0, (upY - 0.85) / 0.15) * Math.exp(-lift * 2.0);
@@ -383,6 +400,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         jarBaseZ - sunLight.position.z * 0.075
       );
       causticUniforms.uOpacity.value = Math.min(0.125, Math.max(0.01, dayVis * 0.115)) * causticTiltFade;
+
+      const sLen = Math.hypot(sunLight.position.x, sunLight.position.z) || 1;
+      const oppX = -sunLight.position.x / sLen;
+      const oppZ = -sunLight.position.z / sLen;
+      jarCastShadow.position.set(jarBaseX + oppX * 0.56, 0.0012, jarBaseZ + oppZ * 0.56);
+      jarCastShadow.rotation.set(-Math.PI / 2, 0, -Math.atan2(oppZ, oppX));
+      jarCastShadowMat.opacity = Math.max(0.04, (0.16 + dayVis * 0.30) * Math.exp(-jarLift * 1.4));
 
       hemiLight.intensity = 0.38 + dayVis * 0.28;
       rimLight.intensity = 0.48 + (1 - dayVis) * 0.28;

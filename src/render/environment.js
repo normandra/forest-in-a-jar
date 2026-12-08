@@ -129,10 +129,10 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     opacity: 0.44,
     depthWrite: false,
   });
-  const jarCastShadow = new THREE.Mesh(new THREE.CircleGeometry(1.48, 48), jarCastShadowMat);
+  const jarCastShadow = new THREE.Mesh(new THREE.CircleGeometry(1.38, 48), jarCastShadowMat);
   jarCastShadow.rotation.x = -Math.PI / 2;
   jarCastShadow.position.set(0.45, 0.0012, -0.22);
-  jarCastShadow.scale.set(1.38, 0.96, 1);
+  jarCastShadow.scale.set(1.26, 0.94, 1);
   scene.add(jarCastShadow);
 
   const causticUniforms = {
@@ -161,19 +161,19 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
         vec2 sDir = normalize(-uSunXZ + vec2(1e-5));
-        float ring = exp(-pow((r - 0.72) * 11.0, 2.0));
-        float innerSoft = exp(-pow((r - 0.62) * 7.5, 2.0)) * 0.18;
-        float crescent = pow(max(0.0, dot(normalize(p + vec2(1e-5)), sDir)), 2.8);
-        float edgeFade = smoothstep(1.0, 0.72, r);
+        float ring = exp(-pow((r - 0.76) * 24.0, 2.0));
+        float innerSoft = exp(-pow((r - 0.68) * 13.0, 2.0)) * 0.22;
+        float crescent = pow(max(0.0, dot(normalize(p + vec2(1e-5)), sDir)), 4.2);
+        float edgeFade = smoothstep(0.96, 0.78, r);
         float focusGlow = (ring + innerSoft) * crescent * edgeFade;
-        vec3 sunTint = mix(vec3(0.95, 0.78, 0.42), vec3(0.76, 0.94, 0.80), smoothstep(0.60, 0.84, r));
-        vec3 growTint = mix(vec3(1.0, 0.62, 0.88), vec3(0.84, 0.68, 1.0), smoothstep(0.60, 0.84, r));
+        vec3 sunTint = mix(vec3(0.92, 0.64, 0.26), vec3(0.38, 0.76, 0.56), smoothstep(0.68, 0.82, r));
+        vec3 growTint = mix(vec3(1.0, 0.58, 0.86), vec3(0.76, 0.62, 1.0), smoothstep(0.68, 0.82, r));
         vec3 tint = mix(sunTint, growTint, uGrowMix);
-        gl_FragColor = vec4(tint * focusGlow, clamp(focusGlow * uOpacity, 0.0, 0.10));
+        gl_FragColor = vec4(tint * focusGlow, clamp(focusGlow * uOpacity, 0.0, 0.065));
       }
     `,
   });
-  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), causticMat);
+  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.52, 48), causticMat);
   causticDisc.rotation.x = -Math.PI / 2;
   causticDisc.position.set(-0.42, 0.004, -0.32);
   scene.add(causticDisc);
@@ -317,6 +317,10 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   const fogNightColor = new THREE.Color(0x151312);
   const sunDayColor = new THREE.Color(0xfff1d6);
   const sunDuskColor = new THREE.Color(0xffb47a);
+  const sunNightColor = new THREE.Color(0x9ec4f2);
+  const rimDayColor = new THREE.Color(0x88b4e6);
+  const rimNightColor = new THREE.Color(0x4b74b0);
+  const nightBokehColor = new THREE.Color(0x3a5b8c);
   scene.background = bgDay.clone();
 
   let hasHdriEnv = false;
@@ -397,17 +401,23 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       );
 
       // Diurnal color & intensity transitions (never pitch black so nocturnal condensation/firefly glow stays visible!)
+      const nightMix = simState.growLightMode ? 0.0 : 1.0 - Math.min(1.0, dayVis / 0.18);
       if (simState.growLightMode) {
         sunLight.intensity = 0.35 + dayVis * 0.4;
         growSpot.intensity = dayVis * 5.2;
+        rimLight.color.copy(rimDayColor);
         beamUniforms.uColor.value.setHex(0xffc9f4);
         beamUniforms.uOpacity.value = dayVis * 0.028;
         causticUniforms.uGrowMix.value = 1.0;
       } else {
         growSpot.intensity = 0;
-        sunLight.intensity = 0.28 + dayVis * 3.85;
-        const lowSunMix = Math.max(0, 1 - Math.abs(el - 0.18) * 1.4);
-        sunLight.color.copy(sunDayColor).lerp(sunDuskColor, lowSunMix * 0.55);
+        sunLight.intensity = 0.42 + dayVis * 3.72;
+        const lowSunMix = Math.max(0, 1 - Math.abs(el - 0.18) * 1.4) * (1.0 - nightMix);
+        sunLight.color
+          .copy(sunDayColor)
+          .lerp(sunDuskColor, lowSunMix * 0.62)
+          .lerp(sunNightColor, nightMix * 0.88);
+        rimLight.color.copy(rimDayColor).lerp(rimNightColor, nightMix * 0.65);
         beamUniforms.uColor.value.copy(sunLight.color);
         beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.016;
         causticUniforms.uGrowMix.value = 0.0;
@@ -424,18 +434,18 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       // Glass refractive caustic crescent slides opposite sun direction on tabletop
       causticUniforms.uSunXZ.value.set(sunLight.position.x, sunLight.position.z);
       causticDisc.position.set(
-        jarBaseX - sunLight.position.x * 0.075,
+        jarBaseX - sunLight.position.x * 0.060,
         0.004,
-        jarBaseZ - sunLight.position.z * 0.075
+        jarBaseZ - sunLight.position.z * 0.060
       );
-      causticUniforms.uOpacity.value = Math.min(0.125, Math.max(0.01, dayVis * 0.115)) * causticTiltFade;
+      causticUniforms.uOpacity.value = Math.min(0.072, Math.max(0.008, dayVis * 0.068)) * causticTiltFade;
 
       const sLen = Math.hypot(sunLight.position.x, sunLight.position.z) || 1;
       const oppX = -sunLight.position.x / sLen;
       const oppZ = -sunLight.position.z / sLen;
-      jarCastShadow.position.set(jarBaseX + oppX * 0.56, 0.0012, jarBaseZ + oppZ * 0.56);
+      jarCastShadow.position.set(jarBaseX + oppX * 0.48, 0.0012, jarBaseZ + oppZ * 0.48);
       jarCastShadow.rotation.set(-Math.PI / 2, 0, -Math.atan2(oppZ, oppX));
-      jarCastShadowMat.opacity = Math.max(0.04, (0.16 + dayVis * 0.30) * Math.exp(-jarLift * 1.4));
+      jarCastShadowMat.opacity = Math.max(0.05, (0.20 + dayVis * 0.34) * Math.exp(-jarLift * 1.4));
 
       hemiLight.intensity = 0.38 + dayVis * 0.28;
       rimLight.intensity = 0.48 + (1 - dayVis) * 0.28;
@@ -453,8 +463,11 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       }
       const growBokehMix = simState.growLightMode ? 0.65 : 0.0;
       for (const b of studioBokeh) {
-        b.mat.opacity = b.baseOp * (0.08 + 0.92 * dayVis);
-        b.mat.color.copy(b.baseColor).lerp(b.growColor, growBokehMix);
+        b.mat.opacity = b.baseOp * (0.14 + 0.86 * dayVis);
+        b.mat.color
+          .copy(b.baseColor)
+          .lerp(nightBokehColor, nightMix * 0.72)
+          .lerp(b.growColor, growBokehMix);
       }
 
       // Convective mist motes gently drift upward in center & down along cool wall

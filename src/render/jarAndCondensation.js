@@ -700,7 +700,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     metalness: 0.01,
     envMapIntensity: 0.36,
   });
-  corkMat.customProgramCacheKey = () => 'cork-pores-v3';
+  corkMat.customProgramCacheKey = () => 'cork-pores-v4';
   corkMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vCorkPos;\n' +
@@ -735,7 +735,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float microPit = smoothstep(0.72, 0.90, corkNoise(vCorkPos * 78.0));
         float dampBase = smoothstep(0.03, -0.16, vCorkPos.y);
         float lipPinch = exp(-pow((vCorkPos.y + 0.015) * 18.0, 2.0));
-        diffuseColor.rgb *= (0.84 + 0.28 * cellMottle) * (1.0 - 0.24 * microPit) * (1.0 - 0.42 * dampBase) * (1.0 - 0.16 * lipPinch);`
+        float washerAo = smoothstep(0.14, 0.172, vCorkPos.y) * (1.0 - smoothstep(0.048, 0.115, length(vCorkPos.xz)));
+        diffuseColor.rgb *= (0.84 + 0.28 * cellMottle) * (1.0 - 0.24 * microPit) * (1.0 - 0.42 * dampBase) * (1.0 - 0.16 * lipPinch) * (1.0 - 0.34 * washerAo);`
       );
   };
   const corkGroup = new THREE.Group();

@@ -166,7 +166,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const capHumus = Math.ceil(maxTotal * 0.56);
   const capPebble = 260;
   const capFleck = isMobile ? 700 : 2800;
-  const capRoot = isMobile ? 16 : 48;
+  const capRoot = isMobile ? 24 : 72;
 
   // 1. Live Individual LECA Expanded Clay Drainage Pebbles (porous ceramic micro-pitting)
   const lecaGeo = createSmoothClodGeo(1, 10, 7, 0.10, 2.1);
@@ -705,7 +705,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           humusInst.setColorAt(cH, cTmp);
           cH++;
 
-          if (cR < capRoot && (i % 13 === 0)) {
+          if (cR < capRoot && (i % 9 === 0)) {
             const rXZ = Math.hypot(granular.px[i], granular.pz[i]);
             if ((granular.insideJar[i] && rXZ > 0.88 && granular.py[i] > 0.36 && granular.py[i] < 0.68) || !granular.insideJar[i]) {
               const clampPull = granular.insideJar[i] && rXZ > 0.995 ? 0.995 / rXZ : 1.0;
@@ -716,7 +716,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
                 ang + Math.PI * 0.5,
                 Math.sin(i * 2.7) * 1.15
               );
-              const hr = 0.046 + (i % 4) * 0.009;
+              const hr = 0.040 + (i % 4) * 0.008;
               dummy.scale.set(hr, hr * (0.9 + hue * 0.4), hr);
               dummy.updateMatrix();
               rootHairInst.setMatrixAt(cR, dummy.matrix);

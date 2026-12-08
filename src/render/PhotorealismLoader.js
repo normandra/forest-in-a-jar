@@ -421,16 +421,16 @@ export class PhotorealismLoader {
     if (woodRes.status === 'fulfilled') {
       const [diff, nor, arm] = woodRes.value;
       const mat = this.env.tableMat;
-      mat.color = new THREE.Color(0xb89678);
+      mat.color = new THREE.Color(0xa68e78);
       mat.map = diff;
       mat.normalMap = nor;
-      mat.normalScale.set(0.65, 0.65);
+      mat.normalScale.set(0.76, 0.76);
       mat.aoMap = arm;
       mat.aoMapIntensity = 0.72;
       mat.roughnessMap = arm;
-      mat.roughness = 0.38;
+      mat.roughness = 0.48;
       mat.metalness = 0.0;
-      mat.envMapIntensity = 1.15;
+      mat.envMapIntensity = 0.98;
       mat.needsUpdate = true;
     } else {
       ok = false;

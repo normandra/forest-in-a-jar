@@ -99,7 +99,11 @@ class CondensationSimulator {
     this.patchMask = new Float32Array(this.fogW * this.fogH);
     for (let j = 0; j < this.fogH; j++) {
       const v = j / (this.fogH - 1);
-      const band = Math.sin(v * Math.PI);
+      const collarFade = Math.min(1, Math.max(0, (1.0 - v) / 0.06));
+      const band = Math.max(
+        Math.sin(v * Math.PI) * 0.88,
+        Math.exp(-Math.pow((v - 0.90) / 0.075, 2.0)) * 0.62 * collarFade
+      );
       for (let i = 0; i < this.fogW; i++) {
         const a = (i / this.fogW) * Math.PI * 2;
         const m =
@@ -139,7 +143,11 @@ class CondensationSimulator {
     const fh = this.fogH;
     for (let j = 0; j < fh; j++) {
       const v = j / (fh - 1); // 0 top .. 1 bottom of upper wall
-      const band = Math.sin(v * Math.PI);
+      const collarFade = Math.min(1, Math.max(0, (1.0 - v) / 0.06));
+      const band = Math.max(
+        Math.sin(v * Math.PI) * 0.88,
+        Math.exp(-Math.pow((v - 0.90) / 0.075, 2.0)) * 0.62 * collarFade
+      );
       for (let i = 0; i < fw; i++) {
         const u = i / fw;
         const ang = u * Math.PI * 2;
@@ -412,18 +420,19 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float bandSky = smoothstep(0.84, 0.975, dot(R, skyDir)) * 0.24 * shoulderMask;
 
         vec2 Rh = normalize(R.xz + vec2(1e-5));
-        float cylMask = smoothstep(0.14, 0.34, vLocalY) * (1.0 - smoothstep(2.18, 2.52, vLocalY));
+        float cylMask = smoothstep(0.14, 0.34, vLocalY) * (1.0 - smoothstep(2.30, 2.66, vLocalY));
         float pitchMask = smoothstep(-0.46, -0.18, R.y) * (1.0 - smoothstep(0.32, 0.62, R.y));
         float vertWinRight = pow(clamp(dot(Rh, normalize(vec2(0.95, 0.31))), 0.0, 1.0), 105.0) * 0.32 * cylMask * pitchMask;
         float vertWinLeft  = pow(clamp(dot(Rh, normalize(vec2(-0.95, 0.31))), 0.0, 1.0), 80.0) * 0.24 * cylMask * pitchMask;
         float vertMullion = 0.30 + 0.70 * smoothstep(0.025, 0.075, abs(vLocalY - 1.38));
         vertWinRight *= vertMullion;
+        float lipGlint = smoothstep(2.68, 2.86, vLocalY) * pow(clamp(dot(R, normalize(vec3(0.35, 0.85, 0.42))), 0.0, 1.0), 18.0) * 0.34;
 
         vec3 col = rimCol * fresnel
           + vec3(1.0, 0.99, 0.95) * (band1 + vertWinRight)
           + vec3(0.86, 0.93, 1.0) * (band2 + vertWinLeft)
-          + vec3(0.98, 0.99, 1.0) * bandSky;
-        float alpha = clamp(fresnel + band1 + band2 + bandSky + vertWinRight + vertWinLeft, 0.0, 0.92);
+          + vec3(0.98, 0.99, 1.0) * (bandSky + lipGlint);
+        float alpha = clamp(fresnel + band1 + band2 + bandSky + lipGlint + vertWinRight + vertWinLeft, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
       }
     `,

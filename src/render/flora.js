@@ -280,11 +280,20 @@ export function buildFlora(worldRoot, textures, hardscape) {
   const tuftGeo = new THREE.ConeGeometry(0.0068, 0.028, 4, 1);
   tuftGeo.translate(0, 0.014, 0);
   const mossTuftMat = createSubsurfaceFoliageMaterial({ color: 0xffffff, roughness: 0.80 });
-  const stalkGeo = new THREE.CylinderGeometry(0.0020, 0.0028, 0.10, 5);
-  stalkGeo.translate(0, 0.05, 0);
-  const capGeo = new THREE.CapsuleGeometry(0.006, 0.012, 4, 6);
-  const stalkMat = new THREE.MeshStandardMaterial({ color: 0x8b6e35, roughness: 0.55 });
-  const capMat = new THREE.MeshStandardMaterial({ color: 0xc29842, roughness: 0.45 });
+  const stalkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.005, 0.085, 0.002),
+    new THREE.Vector3(0.015, 0.155, 0.004),
+  ]);
+  const stalkGeo = new THREE.TubeGeometry(stalkCurve, 7, 0.0014, 4, false);
+  const capGeo = new THREE.CapsuleGeometry(0.0036, 0.0078, 4, 6);
+  const stalkMat = new THREE.MeshStandardMaterial({ color: 0x9c7238, roughness: 0.52 });
+  const capMat = new THREE.MeshStandardMaterial({
+    color: 0xd8a846,
+    emissive: 0x3b2608,
+    emissiveIntensity: 0.14,
+    roughness: 0.40,
+  });
   const mushCapGeo = new THREE.SphereGeometry(0.020, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.58);
   const mushStemGeo = new THREE.CylinderGeometry(0.0024, 0.0038, 0.072, 5);
   mushStemGeo.translate(0, 0.036, 0);
@@ -401,20 +410,30 @@ export function buildFlora(worldRoot, textures, hardscape) {
     sprigs.instanceColor.needsUpdate = true;
     chunk.add(sprigs);
 
-    // 2 sporophyte stalks per chunk (skip center rosette zone)
+    // 2-3 hair-thin arched sporophyte stalks & nodding golden capsules (skip center rosette zone)
     if (ci !== 7 && ci !== 15) {
-      for (let s = 0; s < 2; s++) {
+      const stalkCount = ci % 3 === 0 ? 3 : 2;
+      const baseY = cs.r * 0.44;
+      for (let s = 0; s < stalkCount; s++) {
         const a = rng() * Math.PI * 2;
-        const rr = 0.03 + rng() * cs.r * 0.5;
+        const rr = 0.025 + rng() * cs.r * 0.52;
         const sx = Math.cos(a) * rr;
         const sz = Math.sin(a) * rr;
-        const tz = (rng() - 0.5) * 0.22;
+        const yaw = rng() * Math.PI * 2;
+        const sc = 0.95 + rng() * 0.42;
         const st = new THREE.Mesh(stalkGeo, stalkMat);
-        st.position.set(sx, cs.r * 0.22, sz);
-        st.rotation.z = tz;
+        st.position.set(sx, baseY, sz);
+        st.rotation.y = yaw;
+        st.scale.setScalar(sc);
         const cp = new THREE.Mesh(capGeo, capMat);
-        cp.position.set(sx - Math.sin(tz) * 0.10, cs.r * 0.22 + Math.cos(tz) * 0.10, sz);
-        cp.rotation.z = tz + 0.7;
+        cp.position.set(
+          sx + Math.cos(yaw) * 0.015 * sc,
+          baseY + 0.155 * sc,
+          sz - Math.sin(yaw) * 0.015 * sc
+        );
+        cp.rotation.y = yaw;
+        cp.rotation.z = -0.62;
+        cp.scale.setScalar(sc);
         chunk.add(st, cp);
       }
     }
@@ -430,13 +449,13 @@ export function buildFlora(worldRoot, textures, hardscape) {
         const stemH = 0.072 * ms.sc;
         const mSt = new THREE.Mesh(mushStemGeo, mushMat);
         mSt.scale.set(ms.sc, ms.sc, ms.sc);
-        mSt.position.set(ms.ox, cs.r * 0.24, ms.oz);
+        mSt.position.set(ms.ox, cs.r * 0.42, ms.oz);
         mSt.rotation.z = ms.rz;
         const mCp = new THREE.Mesh(mushCapGeo, mushMat);
         mCp.scale.setScalar(ms.sc);
         mCp.position.set(
           ms.ox - Math.sin(ms.rz) * stemH,
-          cs.r * 0.24 + Math.cos(ms.rz) * stemH,
+          cs.r * 0.42 + Math.cos(ms.rz) * stemH,
           ms.oz
         );
         mCp.rotation.z = ms.rz * 0.85;
@@ -446,10 +465,10 @@ export function buildFlora(worldRoot, textures, hardscape) {
     } else if (ci === 0 || ci === 8) {
       const mSt = new THREE.Mesh(mushStemGeo, mushMat);
       mSt.scale.setScalar(0.85);
-      mSt.position.set(0.02, cs.r * 0.25, -0.02);
+      mSt.position.set(0.02, cs.r * 0.42, -0.02);
       const mCp = new THREE.Mesh(mushCapGeo, mushMat);
       mCp.scale.setScalar(0.85);
-      mCp.position.set(0.02, cs.r * 0.25 + 0.072 * 0.85, -0.02);
+      mCp.position.set(0.02, cs.r * 0.42 + 0.072 * 0.85, -0.02);
       mCp.castShadow = true;
       chunk.add(mSt, mCp);
     }

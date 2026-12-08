@@ -57,7 +57,7 @@ export class JarInteraction {
     // Translucent tactile sculpting halo in Poke / Push mode
     const pokeGroup = new THREE.Group();
     const pokeSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.115, 18, 12),
+      new THREE.SphereGeometry(0.086, 18, 12),
       new THREE.MeshBasicMaterial({
         color: 0xa8f5cf,
         transparent: true,
@@ -67,7 +67,7 @@ export class JarInteraction {
     );
     pokeSphere.renderOrder = 9;
     this._pokeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.112, 0.128, 32),
+      new THREE.RingGeometry(0.084, 0.098, 32),
       new THREE.MeshBasicMaterial({
         color: 0xcafce2,
         transparent: true,
@@ -186,6 +186,25 @@ export class JarInteraction {
     this._updateCursor();
   }
 
+  _placePokeCursor(pt) {
+    this._pokeCursor.position.copy(pt);
+    if (this.physics?.glassState !== 'shattered') {
+      const jp = this.jarAssembly.position;
+      const ly = pt.y - jp.y;
+      if (ly > 0.06 && ly < 2.65) {
+        const dx = pt.x - jp.x;
+        const dz = pt.z - jp.z;
+        const r = Math.hypot(dx, dz);
+        const maxR = 0.99;
+        if (r > maxR) {
+          const pull = maxR / r;
+          this._pokeCursor.position.set(jp.x + dx * pull, pt.y, jp.z + dz * pull);
+        }
+      }
+    }
+    this._pokeCursor.visible = true;
+  }
+
   _beginPokeAt(hit) {
     this._activePoke = true;
     this.controls.enabled = false;
@@ -204,8 +223,7 @@ export class JarInteraction {
       .multiplyScalar(2.6)
       .add(new THREE.Vector3(0, -1.2, 0));
 
-    this._pokeCursor.position.copy(hit.point);
-    this._pokeCursor.visible = true;
+    this._placePokeCursor(hit.point);
     this.spawnRipple(hit.point, worldNormal);
     this.callbacks.onPoke?.(hit.point, pushDir, 0.26, 0.90);
   }
@@ -268,8 +286,7 @@ export class JarInteraction {
         this._tmpVel.y -= 0.35;
         this._tmpVel.clampLength(0, 6.4);
         this._pokePrevHit.copy(curPt);
-        this._pokeCursor.position.copy(curPt);
-        this._pokeCursor.visible = true;
+        this._placePokeCursor(curPt);
         this.callbacks.onPoke?.(curPt, this._tmpVel, 0.25, 0.78);
       }
       return;
@@ -286,8 +303,7 @@ export class JarInteraction {
     if (this.mode === 'poke' && !this._pointerDown) {
       const hit = this._raycastPlayable();
       if (hit) {
-        this._pokeCursor.position.copy(hit.point);
-        this._pokeCursor.visible = true;
+        this._placePokeCursor(hit.point);
       } else {
         this._pokeCursor.visible = false;
       }

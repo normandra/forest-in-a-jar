@@ -284,9 +284,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   // Subtle far-field DSLR studio light-falloff bokeh discs behind jar
   const studioBokehSpecs = [
-    { pos: [-5.6, 5.2, -15.5], size: 12.5, color: 0xffe8c4, baseOp: 0.062 },
-    { pos: [5.4, 3.3, -16.5], size: 10.0, color: 0x52764c, baseOp: 0.045 },
-    { pos: [-0.6, 2.5, -15.0], size: 9.2, color: 0xc8a47c, baseOp: 0.036 },
+    { pos: [-5.6, 5.2, -15.5], size: 12.5, color: 0xffe8c4, growColor: 0xff82d0, baseOp: 0.062 },
+    { pos: [5.4, 3.3, -16.5], size: 10.0, color: 0x52764c, growColor: 0xc864d8, baseOp: 0.045 },
+    { pos: [-0.6, 2.5, -15.0], size: 9.2, color: 0xc8a47c, growColor: 0xe080b8, baseOp: 0.036 },
   ];
   const studioBokeh = studioBokehSpecs.map((sp) => {
     const mat = new THREE.MeshBasicMaterial({
@@ -302,7 +302,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     mesh.position.set(...sp.pos);
     mesh.renderOrder = -2;
     scene.add(mesh);
-    return { mesh, mat, baseOp: sp.baseOp };
+    return {
+      mesh,
+      mat,
+      baseOp: sp.baseOp,
+      baseColor: new THREE.Color(sp.color),
+      growColor: new THREE.Color(sp.growColor),
+    };
   });
 
   const bgDay = new THREE.Color(0x182220);
@@ -445,8 +451,10 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
           scene.background.copy(bgNight).lerp(bgDay, 0.3 + 0.7 * dayVis);
         }
       }
+      const growBokehMix = simState.growLightMode ? 0.65 : 0.0;
       for (const b of studioBokeh) {
         b.mat.opacity = b.baseOp * (0.08 + 0.92 * dayVis);
+        b.mat.color.copy(b.baseColor).lerp(b.growColor, growBokehMix);
       }
 
       // Convective mist motes gently drift upward in center & down along cool wall

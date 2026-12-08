@@ -36,9 +36,9 @@ function buildDanglingRootsMesh(rootMat, count = 5, maxDepth = 0.20, spread = 0.
       const t = s / 4;
       const a = ang + Math.sin(t * 4.0 + i) * 0.35;
       const r = radialReach * t;
-      pts.push(new THREE.Vector3(Math.cos(a) * r, -depth * t - 0.005, Math.sin(a) * r));
+      pts.push(new THREE.Vector3(Math.cos(a) * r, -depth * t - 0.025, Math.sin(a) * r));
     }
-    const rGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.0052 * (0.75 + rng() * 0.4), 5, false);
+    const rGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.0032 * (0.75 + rng() * 0.4), 5, false);
     const mesh = new THREE.Mesh(rGeo, rootMat);
     mesh.castShadow = false;
     group.add(mesh);
@@ -169,7 +169,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
   worldRoot.add(group);
   const rng = createRng(2027);
 
-  const rootMat = new THREE.MeshStandardMaterial({ color: 0xa48962, roughness: 0.90, metalness: 0.01 });
+  const rootMat = new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 0.90, metalness: 0.01 });
 
   // --- 1. 16 Live Discrete Cohesive Moss Sod-Chunks ---
   const chunkSpecs = [
@@ -389,7 +389,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
   for (let ri = 0; ri < fitRosettes.length; ri++) {
     const r = fitRosettes[ri];
     const rGroup = new THREE.Group();
-    rGroup.position.set(r.x, mossSurfaceY(r.x, r.z) - 0.025, r.z);
+    rGroup.position.set(r.x, terrainHeight(r.x, r.z) - 0.055, r.z);
     fittoniaGroup.add(rGroup);
     fitGroups.push(rGroup);
     rGroup.add(buildDanglingRootsMesh(rootMat, 4, 0.17, 0.09, 40 + ri));

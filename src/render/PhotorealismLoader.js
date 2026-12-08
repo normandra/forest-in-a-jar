@@ -366,9 +366,9 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.26, z: -0.18, dim: 0.56, rotX: -0.20, rotY: 0.6, rad: 0.19 },
-        { x: -0.36, z: 0.14, dim: 0.40, rotX: 0.05, rotY: 2.1, rad: 0.15 },
-        { x: 0.14, z: 0.34, dim: 0.26, rotX: 0.08, rotY: 1.1, rad: 0.11 },
+        { x: 0.20, z: -0.16, dim: 0.52, rotX: -0.18, rotY: 0.7, rad: 0.17 },
+        { x: -0.32, z: 0.14, dim: 0.36, rotX: 0.04, rotY: 2.1, rad: 0.14 },
+        { x: 0.12, z: 0.30, dim: 0.24, rotX: 0.06, rotY: 1.1, rad: 0.10 },
       ];
       const mats = [];
       const gw = this.physics?.granular;
@@ -376,14 +376,14 @@ export class PhotorealismLoader {
         const gs = groundedSpecs[i];
         const src = meshes[i % meshes.length];
         const rock = buildNormalizedNode(src, gs.dim, mats);
-        const surfY = gw ? gw.sampleSurfaceY(gs.x, gs.z, terrainHeight(gs.x, gs.z)) : terrainHeight(gs.x, gs.z);
-        rock.position.set(gs.x, surfY, gs.z);
+        const soilY = gw ? gw.sampleSoilY(gs.x, gs.z, terrainHeight(gs.x, gs.z)) : terrainHeight(gs.x, gs.z);
+        rock.position.set(gs.x, soilY, gs.z);
         rock.rotation.set(gs.rotX, gs.rotY + rng() * 0.25, 0);
         rockGroup.add(rock);
-        clampInsideJar(rock, 0.86, 1.72);
+        clampInsideJar(rock, 0.78, 1.72);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        rock.position.y += (surfY - 0.05) - box.min.y;
+        rock.position.y += (soilY - 0.08) - box.min.y;
 
         this.onRegisterProp?.({
           id: `photo_rock_${i}`,
@@ -413,8 +413,10 @@ export class PhotorealismLoader {
 
       const woodGroup = new THREE.Group();
       const mats = [];
+      const gw = this.physics?.granular;
       const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.38, mats);
-      mainBranch.position.set(-0.32, terrainHeight(-0.32, -0.22) - 0.02, -0.22);
+      const mainSoilY = gw ? gw.sampleSoilY(-0.32, -0.22, terrainHeight(-0.32, -0.22)) : terrainHeight(-0.32, -0.22);
+      mainBranch.position.set(-0.32, mainSoilY - 0.05, -0.22);
       mainBranch.rotation.set(0.48, 0.68, -0.62);
       woodGroup.add(mainBranch);
       clampInsideJar(mainBranch, 0.88, 1.92);
@@ -437,7 +439,8 @@ export class PhotorealismLoader {
 
       if (meshes.length > 1) {
         const sideTwig = buildNormalizedNode(meshes[0], 0.82, mats);
-        sideTwig.position.set(-0.12, terrainHeight(-0.12, -0.05) + 0.08, -0.05);
+        const twigSoilY = gw ? gw.sampleSoilY(-0.12, -0.05, terrainHeight(-0.12, -0.05)) : terrainHeight(-0.12, -0.05);
+        sideTwig.position.set(-0.12, twigSoilY - 0.03, -0.05);
         sideTwig.rotation.set(-0.36, -0.82, 0.48);
         woodGroup.add(sideTwig);
         clampInsideJar(sideTwig, 0.86, 1.82);
@@ -526,8 +529,9 @@ export class PhotorealismLoader {
           const localMat = dummy.matrix.clone();
           items.push({ chunkIdx, localMat });
           inst.setMatrixAt(i, localMat);
-          const sunlit = Math.min(1, domeFrac * 0.85 + rng() * 0.25);
-          cTmp.setHSL(0.31 - sunlit * 0.06, 0.55 + sunlit * 0.07, 0.14 + sunlit * 0.20);
+          const sunBias = Math.min(1, Math.max(0, (-ch.obj.position.x + 0.55) / 1.1));
+          const sunlit = Math.min(1, domeFrac * 0.65 + sunBias * 0.45 + rng() * 0.15);
+          cTmp.setHSL(0.32 - sunlit * 0.09, 0.62 + sunlit * 0.04, 0.075 + sunlit * 0.205);
           inst.setColorAt(i, cTmp);
         }
         inst.instanceMatrix.needsUpdate = true;
@@ -566,8 +570,8 @@ export class PhotorealismLoader {
         const fernObj = buildNormalizedNode(src, pl.dim, mats);
         fernObj.scale.set(pl.sx, pl.sy, pl.sx);
         const root = new THREE.Group();
-        const surfY = gw ? gw.sampleSurfaceY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
-        root.position.set(pl.x, surfY - 0.04, pl.z);
+        const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
+        root.position.set(pl.x, soilY - 0.06, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.tilt;
@@ -587,9 +591,11 @@ export class PhotorealismLoader {
         });
       }
       for (const m of mats) {
-        m.color = new THREE.Color(0xdcf2c4);
-        m.emissive = new THREE.Color(0x16380c);
-        m.emissiveIntensity = 0.14;
+        m.color = new THREE.Color(0xa8dc7a);
+        m.emissive = new THREE.Color(0x0f2a08);
+        m.emissiveIntensity = 0.04;
+        m.roughness = 0.36;
+        m.envMapIntensity = 0.85;
       }
 
       this.flora.registerPhotogrammetryFlora({ ferns, materials: mats });
@@ -620,8 +626,8 @@ export class PhotorealismLoader {
         const src = meshes[i % meshes.length];
         const plantObj = buildNormalizedNode(src, pl.dim, mats);
         const root = new THREE.Group();
-        const surfY = gw ? gw.sampleSurfaceY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
-        root.position.set(pl.x, surfY - 0.035, pl.z);
+        const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
+        root.position.set(pl.x, soilY - 0.055, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.pitch;
@@ -641,10 +647,11 @@ export class PhotorealismLoader {
         });
       }
       for (const m of mats) {
-        m.color = new THREE.Color(0xe6f7d6);
-        m.emissive = new THREE.Color(0x14330c);
-        m.emissiveIntensity = 0.12;
-        m.envMapIntensity = 1.25;
+        m.color = new THREE.Color(0xb8e492);
+        m.emissive = new THREE.Color(0x0d2608);
+        m.emissiveIntensity = 0.04;
+        m.roughness = 0.32;
+        m.envMapIntensity = 0.90;
       }
 
       this.flora.registerPhotogrammetryFlora({ calathea, materials: mats });

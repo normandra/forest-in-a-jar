@@ -55,15 +55,20 @@ class CondensationSimulator {
     this.mistTexture.wrapT = THREE.ClampToEdgeWrapping;
     this.mistTexture.colorSpace = THREE.SRGBColorSpace;
 
-    // Seed initial droplets in normalized cylindrical coords:
-    // u in [0,1) azimuth, y in [0.92, 2.46] height along clear upper jar wall
+    // Seed initial droplets clustered in 3 humid condensation patches (keeping viewing corridor clear)
     this.droplets = [];
     const initCount = Math.round(this.maxDrops * 0.65);
+    const patchCenters = [0.14, 0.58, 0.86];
     for (let i = 0; i < initCount; i++) {
+      let u = Math.random();
+      if (Math.random() < 0.65) {
+        const c = patchCenters[i % patchCenters.length];
+        u = (c + (Math.random() + Math.random() - 1.0) * 0.11 + 1.0) % 1.0;
+      }
       this.droplets.push({
-        u: Math.random(),
+        u,
         y: 0.96 + Math.random() * 1.46,
-        r: 0.0028 + Math.random() * 0.0075,
+        r: 0.0020 + Math.random() * 0.0090,
         vy: 0,
       });
     }
@@ -308,7 +313,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec3 V = normalize(vViewPos + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         float fresnel = pow(max(0.0001, 1.0 - ndv), 4.2) * 0.62;
-        vec3 rimCol = mix(uRimColor, vec3(0.76, 0.94, 0.88), smoothstep(0.0, 0.25, 1.0 - ndv));
+        float innerDark = smoothstep(0.72, 0.86, 1.0 - ndv) * (1.0 - smoothstep(0.86, 0.96, 1.0 - ndv));
+        vec3 rimCol = mix(uRimColor, vec3(0.42, 0.66, 0.58), innerDark * 0.65);
 
         vec3 NW = normalize(vNormalW + vec3(1e-5));
         vec3 VW = normalize(vViewDirW + vec3(1e-5));

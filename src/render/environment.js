@@ -106,13 +106,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const causticMat = new THREE.MeshBasicMaterial({
     map: textures.particleSprite,
-    color: 0xffeec4,
+    color: 0xd99b44,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.11,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), causticMat);
+  const causticDisc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32), causticMat);
   causticDisc.rotation.x = -Math.PI / 2;
   causticDisc.position.set(-0.9, 0.005, -0.7);
   scene.add(causticDisc);
@@ -278,8 +278,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       const parNorm = Math.min(1.5, simState.parUmolM2S / 260.0);
       const dayVis = Math.max(0.0, Math.min(1.0, parNorm));
 
-      // Orbit sun realistically with azimuth & elevation
-      const az = simState.sunAzimuthRad + 0.55;
+      // Orbit sun diagonally from left-front so moss & ferns get strong sculptural highlight vs shadow contrast
+      const az = simState.sunAzimuthRad - 0.55;
       const el = Math.max(0.18, simState.sunElevationRad);
       const dist = 6.5;
       sunLight.position.set(
@@ -317,7 +317,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         0.005,
         -sunLight.position.z * 0.24
       );
-      causticMat.opacity = Math.max(0.02, dayVis * 0.26);
+      causticMat.opacity = Math.max(0.015, dayVis * 0.11);
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;

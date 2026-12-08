@@ -761,6 +761,41 @@ export class GranularWorld {
     return res.hit ? res.y : fallbackY;
   }
 
+  /**
+   * Soil-grain-only elevation sample in world coordinates (ignores moss cushions, rocks & wood).
+   * Ensures planted ferns, calathea, and rocks seat deep in soil rather than perching on props.
+   */
+  sampleSoilY(wx, wz, fallbackY = 0.80) {
+    const cellInv = 1 / CELL_SIZE;
+    const cix = Math.floor(wx * cellInv);
+    const ciz = Math.floor(wz * cellInv);
+    let maxY = -1;
+
+    for (let ciy = 0; ciy <= 16; ciy++) {
+      for (let dix = -1; dix <= 1; dix++) {
+        for (let diz = -1; diz <= 1; diz++) {
+          let i = this._head[this._cellHash(cix + dix, ciy, ciz + diz)];
+          let guard = 0;
+          while (i !== -1 && guard++ < 40) {
+            const k = this.kind[i];
+            if (k === GRAIN_HUMUS || k === GRAIN_CHARCOAL || k === GRAIN_LECA) {
+              const rEff = this.rad[i] * 1.25;
+              const dx = wx - this.px[i];
+              const dz = wz - this.pz[i];
+              const d2 = dx * dx + dz * dz;
+              if (d2 < rEff * rEff) {
+                const top = this.py[i] + Math.sqrt(Math.max(0, rEff * rEff - d2));
+                if (top > maxY) maxY = top;
+              }
+            }
+            i = this._next[i];
+          }
+        }
+      }
+    }
+    return maxY > 0 ? maxY : fallbackY;
+  }
+
   step(dtReal, params) {
     const dt = clamp(dtReal || 0.016, 0.001, 0.033);
     if (this._pokeWakeTimer > 0) this._pokeWakeTimer = Math.max(0, this._pokeWakeTimer - dt);

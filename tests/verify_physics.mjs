@@ -235,6 +235,21 @@ function assertFinitePhysics(phys) {
     tableSurf.y <= 0.02 && !tableSurf.hit,
     `sampleSurfaceAndNormal(0,2.5) drops cleanly onto tabletop, never floating (y=${tableSurf.y.toFixed(3)}, hit=${tableSurf.hit})`
   );
+
+  gw.registerProp({
+    id: 'test_overhead_wood',
+    kind: 'wood',
+    radius: 0.14,
+    mass: 0.5,
+    origLocalPos: { x: 0.0, y: 1.65, z: 0.0 },
+    origLocalQuat: { x: 0, y: 0, z: 0, w: 1 },
+  });
+  const soilOnlyY = gw.sampleSoilY(0, 0, 0.80);
+  assert(
+    soilOnlyY >= 0.65 && soilOnlyY <= 1.05,
+    `sampleSoilY(0,0) ignores overhead wood prop and returns true soil height (y=${soilOnlyY.toFixed(3)})`
+  );
+  gw.unregisterProp('test_overhead_wood');
 }
 
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

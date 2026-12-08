@@ -258,19 +258,18 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   ];
   const jarGeo = new THREE.LatheGeometry(profile, 64);
 
-  // Crystal-clear physical transparent glass (ultra-low center haze; crisp specular window reflection handles rim & curve)
+  // Crystal-clear physical transparent glass (true ~4% normal-incidence reflection; Schlick Fresnel + window reflections live in fresnelMat)
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xf4faf8,
     transparent: true,
-    opacity: 0.028,
+    opacity: 0.012,
     depthWrite: false,
-    roughness: 0.018,
-    metalness: 0.02,
+    roughness: 0.02,
+    metalness: 0.0,
     ior: 1.51,
-    reflectivity: 0.85,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.015,
-    envMapIntensity: 1.65,
+    reflectivity: 0.35,
+    clearcoat: 0.0,
+    envMapIntensity: 0.42,
     side: THREE.FrontSide,
   });
 
@@ -278,7 +277,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   jarMesh.renderOrder = 2;
   group.add(jarMesh);
 
-  // Borosilicate Fresnel Optical Rim + Crisp Studio Window Reflection Bands
+  // Borosilicate Schlick Fresnel Optical Rim + Crisp Studio Window Reflection Bands
   const fresnelMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -312,9 +311,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec3 N = normalize(vNormalV + vec3(1e-5));
         vec3 V = normalize(vViewPos + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(max(0.0001, 1.0 - ndv), 4.2) * 0.62;
+        float fresnel = 0.02 + 0.98 * pow(max(0.0001, 1.0 - ndv), 4.6) * 0.72;
         float innerDark = smoothstep(0.72, 0.86, 1.0 - ndv) * (1.0 - smoothstep(0.86, 0.96, 1.0 - ndv));
-        vec3 rimCol = mix(uRimColor, vec3(0.42, 0.66, 0.58), innerDark * 0.65);
+        vec3 rimCol = mix(uRimColor, vec3(0.42, 0.68, 0.58), innerDark * 0.65);
 
         vec3 NW = normalize(vNormalW + vec3(1e-5));
         vec3 VW = normalize(vViewDirW + vec3(1e-5));
@@ -325,11 +324,11 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float mullionH = smoothstep(0.025, 0.055, abs(R.y - 0.26));
         float mullionV = smoothstep(0.022, 0.050, abs(R.z - 0.54));
         float mullionMask = 0.22 + 0.78 * mullionH * mullionV;
-        float band1 = smoothstep(0.910, 0.982, dot(R, winDir1)) * 0.38 * mullionMask;
-        float band2 = smoothstep(0.930, 0.988, dot(R, winDir2)) * 0.19;
+        float band1 = smoothstep(0.910, 0.982, dot(R, winDir1)) * 0.46 * mullionMask;
+        float band2 = smoothstep(0.930, 0.988, dot(R, winDir2)) * 0.22;
 
         vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2;
-        float alpha = clamp(fresnel + band1 + band2, 0.0, 0.88);
+        float alpha = clamp(fresnel + band1 + band2, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
       }
     `,

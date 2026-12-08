@@ -366,24 +366,25 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.20, z: -0.16, dim: 0.52, rotX: -0.18, rotY: 0.7, rad: 0.17 },
-        { x: -0.32, z: 0.14, dim: 0.36, rotX: 0.04, rotY: 2.1, rad: 0.14 },
-        { x: 0.12, z: 0.30, dim: 0.24, rotX: 0.06, rotY: 1.1, rad: 0.10 },
+        { x: 0.20, z: -0.16, dim: 0.54, rotX: 0.12, rotY: 0.8, rad: 0.17 },
+        { x: -0.30, z: 0.14, dim: 0.34, rotX: 0.04, rotY: 2.1, rad: 0.13 },
+        { x: 0.10, z: 0.28, dim: 0.24, rotX: 0.05, rotY: 1.1, rad: 0.10 },
       ];
+      const meshOrder = [2, 1, 2];
       const mats = [];
       const gw = this.physics?.granular;
       for (let i = 0; i < groundedSpecs.length; i++) {
         const gs = groundedSpecs[i];
-        const src = meshes[i % meshes.length];
+        const src = meshes[meshOrder[i] % meshes.length];
         const rock = buildNormalizedNode(src, gs.dim, mats);
         const soilY = gw ? gw.sampleSoilY(gs.x, gs.z, terrainHeight(gs.x, gs.z)) : terrainHeight(gs.x, gs.z);
         rock.position.set(gs.x, soilY, gs.z);
         rock.rotation.set(gs.rotX, gs.rotY + rng() * 0.25, 0);
         rockGroup.add(rock);
-        clampInsideJar(rock, 0.78, 1.72);
+        clampInsideJar(rock, 0.72, 1.72);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        rock.position.y += (soilY - 0.08) - box.min.y;
+        rock.position.y += (soilY - 0.10) - box.min.y;
 
         this.onRegisterProp?.({
           id: `photo_rock_${i}`,

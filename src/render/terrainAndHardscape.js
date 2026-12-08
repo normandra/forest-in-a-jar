@@ -211,12 +211,13 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   lecaInst.frustumCulled = false;
   group.add(lecaInst);
 
-  // 2. Live Individual Fractured Activated Charcoal Chips
+  // 2. Live Individual Fractured Activated Charcoal Chips (deep jet-black carbon sheen)
   const charGeo = createSmoothClodGeo(1, 7, 5, 0.34, 5.4);
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.96,
-    metalness: 0.03,
+    roughness: 0.68,
+    metalness: 0.06,
+    envMapIntensity: 0.08,
   });
   const charInst = new THREE.InstancedMesh(charGeo, charMat, capChar);
   charInst.castShadow = true;
@@ -224,9 +225,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   charInst.frustumCulled = false;
   group.add(charInst);
 
-  // 3. Dense 12-Crumb Organic Humus Clusters + World-Space 3D Micro-Grain Shader
+  // 3. Dense 12-Crumb Organic Humus Clusters + World-Space 3D Micro-Grain Shader (strictly inside glass shell)
   const humusGeo = createClusteredGranuleGeo(
-    makeClusterSpecs(isMobile ? 6 : 12, 0.26, 0.40, 0.60, 3.7),
+    makeClusterSpecs(isMobile ? 6 : 12, 0.24, 0.37, 0.52, 3.7),
     6,
     5,
     0.20,
@@ -285,8 +286,8 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           `#include <color_fragment>
           float soilGrain = soilFbm(vSoilWorldPos);
           diffuseColor.rgb *= (0.58 + 0.68 * soilGrain);
-          float rimWet = smoothstep(0.95, 1.03, length(vSoilWorldPos.xz)) * step(vSoilWorldPos.y, 0.88);
-          diffuseColor.rgb *= (1.0 - rimWet * 0.34);`
+          float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
+          diffuseColor.rgb *= (1.0 - rimWet * 0.28);`
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -304,8 +305,8 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
           float glintMask = smoothstep(0.68, 0.92, soilNoise(vSoilWorldPos * 195.0));
-          float rimWetR = smoothstep(0.95, 1.03, length(vSoilWorldPos.xz)) * step(vSoilWorldPos.y, 0.88);
-          roughnessFactor = clamp(roughnessFactor - 0.18 * glintMask - 0.35 * rimWetR, 0.34, 0.98);`
+          float rimWetR = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
+          roughnessFactor = clamp(roughnessFactor - 0.18 * glintMask - 0.30 * rimWetR, 0.36, 0.98);`
         );
   };
   const humusInst = new THREE.InstancedMesh(humusGeo, humusMat, capHumus);
@@ -553,7 +554,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           dummy.scale.set(r * 1.24, r * 0.78, r * 1.12);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
-          cTmp.setHSL(0.60, 0.04, 0.005 + hue * 0.008);
+          cTmp.setHSL(0.60, 0.04, 0.0025 + hue * 0.0055);
           charInst.setColorAt(cC, cTmp);
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {
@@ -561,14 +562,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
             ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.30) * 0.55))
             : 0.92;
           if (sk === 2) {
-            dummy.scale.set(r * 1.48, r * 1.18, r * 1.42);
-            cTmp.setHSL(0.062 + hue * 0.02, 0.46, (0.016 + hue * 0.015) * wetDark * depthFactor);
+            dummy.scale.set(r * 1.38, r * 1.12, r * 1.32);
+            cTmp.setHSL(0.060 + hue * 0.02, 0.54, (0.018 + hue * 0.016) * wetDark * depthFactor);
           } else if (sk === 1) {
-            dummy.scale.set(r * 1.60, r * 1.02, r * 1.42);
-            cTmp.setHSL(0.055 + hue * 0.02, 0.54, (0.018 + hue * 0.016) * wetDark * depthFactor);
+            dummy.scale.set(r * 1.48, r * 0.98, r * 1.36);
+            cTmp.setHSL(0.052 + hue * 0.02, 0.62, (0.020 + hue * 0.016) * wetDark * depthFactor);
           } else {
-            dummy.scale.set(r * 1.58, r * 1.34, r * 1.52);
-            cTmp.setHSL(0.052 + hue * 0.022, 0.56 + hue * 0.12, (0.011 + hue * 0.014) * wetDark * depthFactor);
+            dummy.scale.set(r * 1.44, r * 1.24, r * 1.40);
+            cTmp.setHSL(0.048 + hue * 0.020, 0.64 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor);
           }
           dummy.updateMatrix();
           humusInst.setMatrixAt(cH, dummy.matrix);

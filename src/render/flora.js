@@ -213,8 +213,8 @@ export function buildFlora(worldRoot, textures, hardscape) {
     { x: -0.44, z: -0.58, r: 0.17 },
     { x: 0.58, z: -0.46, r: 0.17 },
     { x: 0.68, z: -0.14, r: 0.16 },
-    { x: 0.14, z: 0.22, r: 0.15 },
-    { x: -0.04, z: 0.24, r: 0.14 },
+    { x: 0.12, z: 0.14, r: 0.16 },
+    { x: -0.02, z: 0.16, r: 0.15 },
   ];
 
   const peatMat = new THREE.MeshStandardMaterial({

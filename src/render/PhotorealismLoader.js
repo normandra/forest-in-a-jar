@@ -402,7 +402,7 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.14, z: -0.02, dim: 0.72, sy: 1.62, rotX: 0.04, rotY: 1.15, rad: 0.17 },
+        { x: 0.12, z: -0.05, dim: 0.72, sy: 1.62, rotX: 0.04, rotY: 1.15, rad: 0.17 },
         { x: -0.44, z: 0.24, dim: 0.32, sy: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.12 },
         { x: 0.42, z: -0.22, dim: 0.26, sy: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
       ];
@@ -428,7 +428,7 @@ export class PhotorealismLoader {
         clampInsideJar(rock, 0.72, 1.72);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        const embed = i === 0 ? 0.25 : 0.14;
+        const embed = i === 0 ? 0.27 : 0.14;
         rock.position.y += (soilY - embed) - box.min.y;
 
         this.onRegisterProp?.({
@@ -446,6 +446,7 @@ export class PhotorealismLoader {
       }
       this._registerWetMats(mats);
       this.hardscape.group.add(rockGroup);
+      this.hardscape.photoRockGroup = rockGroup;
       if (this.hardscape.proceduralRocks) this.hardscape.proceduralRocks.visible = false;
       this.physics?.unregisterPropsByPrefix('proc_rock_');
       return true;
@@ -514,6 +515,7 @@ export class PhotorealismLoader {
       }
       this._registerWetMats(mats);
       this.hardscape.group.add(woodGroup);
+      this.hardscape.photoWoodGroup = woodGroup;
       if (this.hardscape.proceduralWood) this.hardscape.proceduralWood.visible = false;
       this.physics?.unregisterPropsByPrefix('proc_wood');
       return true;
@@ -531,7 +533,7 @@ export class PhotorealismLoader {
       const chunks = this.flora.mossChunks;
       const mats = [];
       const mossBindings = [];
-      const totalTufts = this.isMobile ? 520 : 1850;
+      const totalTufts = this.isMobile ? 520 : 2100;
       const perVariant = Math.floor(totalTufts / meshes.length);
       const dummy = new THREE.Object3D();
       const cTmp = new THREE.Color();

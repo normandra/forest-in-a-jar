@@ -167,17 +167,20 @@ export class SceneManager {
             this._hooks.onStartle?.(0.75);
           }
         },
-        getPlayableTargets: () => [
-          ...(this.hardscape.granularMeshes || []),
-          ...this.flora.mossChunks.map((m) => m.obj),
-          this.hardscape.proceduralRocks,
-          this.hardscape.proceduralWood,
-          this.flora.photoFernGroup,
-          this.flora.photoCalatheaGroup,
-          ...(this.glassFracture.shardMeshes || []),
-          this.jar.corkGroup,
-          this.env.tableMesh,
-        ],
+        getPlayableTargets: () =>
+          [
+            ...(this.hardscape.granularMeshes || []),
+            ...this.flora.mossChunks.map((m) => m.obj),
+            this.hardscape.photoRockGroup,
+            this.hardscape.photoWoodGroup,
+            this.hardscape.proceduralRocks,
+            this.hardscape.proceduralWood,
+            this.flora.photoFernGroup,
+            this.flora.photoCalatheaGroup,
+            ...(this.glassFracture.shardMeshes || []),
+            this.jar.corkGroup,
+            this.env.tableMesh,
+          ].filter(Boolean),
       },
     });
 

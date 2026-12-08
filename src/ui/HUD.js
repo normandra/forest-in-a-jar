@@ -58,11 +58,21 @@ export class ObservatoryHUD {
     this._bindEvents();
     this.syncControlsFromState();
     // Collapse HUD by default on narrow/mobile screens so the 3D jar is unobstructed
-    if (window.innerWidth <= 900) {
+    this._wasCompact = window.innerWidth <= 900;
+    if (this._wasCompact) {
       this.el.hudDrawer.classList.add('collapsed');
       this.el.btnToggleHud.textContent = 'Show Lab HUD';
       this.el.btnToggleHud.setAttribute('aria-expanded', 'false');
     }
+    window.addEventListener('resize', () => {
+      const compact = window.innerWidth <= 900;
+      if (compact && !this._wasCompact) {
+        this.el.hudDrawer.classList.add('collapsed');
+        this.el.btnToggleHud.textContent = 'Show Lab HUD';
+        this.el.btnToggleHud.setAttribute('aria-expanded', 'false');
+      }
+      this._wasCompact = compact;
+    });
     this.update(1.0);
   }
 

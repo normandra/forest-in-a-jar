@@ -822,9 +822,9 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.48, z: -0.02, dim: 0.42, yaw: 0.55, pitch: 0.05 },
-        { x: 0.48, z: -0.04, dim: 0.40, yaw: 2.35, pitch: 0.06 },
-        { x: -0.36, z: -0.20, dim: 0.40, yaw: 4.2, pitch: 0.05 },
+        { x: -0.48, z: -0.02, dim: 0.48, yaw: 0.55, pitch: 0.05 },
+        { x: 0.48, z: -0.04, dim: 0.46, yaw: 2.35, pitch: 0.06 },
+        { x: -0.36, z: -0.20, dim: 0.45, yaw: 4.2, pitch: 0.05 },
       ];
       const calathea = [];
       const mats = [];
@@ -849,7 +849,7 @@ export class PhotorealismLoader {
         }
         const root = new THREE.Group();
         const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
-        root.position.set(pl.x, soilY - 0.085, pl.z);
+        root.position.set(pl.x, soilY - 0.025, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.pitch;

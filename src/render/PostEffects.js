@@ -9,6 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 const PhotoFinishShader = {
   uniforms: {
     tDiffuse: { value: null },
+    uResolution: { value: new THREE.Vector2(1280, 800) },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -19,6 +20,7 @@ const PhotoFinishShader = {
   `,
   fragmentShader: `
     uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
     varying vec2 vUv;
     float filmNoise(vec2 p) {
       return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -33,9 +35,18 @@ const PhotoFinishShader = {
         tex.g,
         texture2D(tDiffuse, vUv - ca).b
       );
-      // Gentle S-curve film contrast + subtle warm-highlight / cool-shadow color split
+      // Gentle S-curve film contrast + luminance-only prime-lens micro-clarity + warm/cool split
       col = mix(col, smoothstep(0.0, 1.0, col), 0.16);
-      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec2 px = 1.0 / max(uResolution, vec2(1.0));
+      vec3 wLuma = vec3(0.2126, 0.7152, 0.0722);
+      float luma = dot(col, wLuma);
+      float lBlur = 0.25 * (
+        dot(texture2D(tDiffuse, vUv + vec2(px.x, px.y)).rgb, wLuma) +
+        dot(texture2D(tDiffuse, vUv + vec2(-px.x, px.y)).rgb, wLuma) +
+        dot(texture2D(tDiffuse, vUv + vec2(px.x, -px.y)).rgb, wLuma) +
+        dot(texture2D(tDiffuse, vUv + vec2(-px.x, -px.y)).rgb, wLuma)
+      );
+      col += vec3(clamp((luma - lBlur) * 0.14, -0.045, 0.045));
       col += vec3(0.008, 0.004, -0.006) * smoothstep(0.45, 0.95, luma);
       // Soft radial optical lens vignette
       float vig = 1.0 - r2 * 0.30;
@@ -155,6 +166,7 @@ export class PostEffects {
     composer.addPass(outputPass);
 
     const photoPass = new ShaderPass(PhotoFinishShader);
+    photoPass.uniforms.uResolution.value.set(w, h);
     composer.addPass(photoPass);
 
     this.composer = composer;
@@ -203,6 +215,9 @@ export class PostEffects {
   resize(width, height) {
     this._width = Math.max(1, width);
     this._height = Math.max(1, height);
+    if (this.photoPass?.uniforms?.uResolution) {
+      this.photoPass.uniforms.uResolution.value.set(this._width, this._height);
+    }
     if (this.composer) {
       this.composer.setSize(this._width, this._height);
     }

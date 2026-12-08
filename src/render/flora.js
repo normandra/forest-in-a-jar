@@ -620,7 +620,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
 
   const fitRosettes = [
     { x: -0.02, z: 0.06, scale: 1.12, leaves: 11 },
-    { x: -0.34, z: 0.30, scale: 0.80, leaves: 8 },
+    { x: -0.34, z: 0.30, scale: 0.92, leaves: 8 },
     { x: 0.18, z: 0.24, scale: 0.82, leaves: 7 },
   ];
   const fitLeaves = [];
@@ -629,7 +629,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
   for (let ri = 0; ri < fitRosettes.length; ri++) {
     const r = fitRosettes[ri];
     const rGroup = new THREE.Group();
-    const fitDepth = ri === 1 ? 0.068 : 0.095;
+    const fitDepth = ri === 1 ? 0.012 : 0.095;
     rGroup.position.set(r.x, terrainHeight(r.x, r.z) - fitDepth, r.z);
     fittoniaGroup.add(rGroup);
     fitGroups.push(rGroup);

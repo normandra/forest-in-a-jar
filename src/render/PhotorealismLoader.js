@@ -615,7 +615,7 @@ export class PhotorealismLoader {
           inst.setMatrixAt(i, localMat);
           const sunBias = Math.min(1, Math.max(0, (-wx + 0.55) / 1.15));
           const sunlit = Math.min(1, domeFrac * 0.52 + sunBias * 0.62 + moundLift * 4.8 + rng() * 0.12);
-          cTmp.setHSL(0.37 - sunlit * 0.145, 0.65 + sunlit * 0.13, 0.045 + Math.pow(sunlit, 1.32) * 0.33);
+          cTmp.setHSL(0.375 - sunlit * 0.155, 0.66 + sunlit * 0.14, 0.040 + Math.pow(sunlit, 1.28) * 0.36);
           inst.setColorAt(i, cTmp);
         }
         inst.instanceMatrix.needsUpdate = true;
@@ -637,8 +637,8 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.30, z: -0.32, dim: 1.56, sx: 0.84, sy: 2.28, yaw: 0.52, tilt: 0.16 },
-        { x: 0.24, z: -0.34, dim: 1.60, sx: 0.86, sy: 2.32, yaw: 2.05, tilt: 0.18 },
+        { x: -0.30, z: -0.32, dim: 1.56, sx: 0.84, sy: 2.28, yaw: 0.52, tilt: 0.20 },
+        { x: 0.24, z: -0.34, dim: 1.60, sx: 0.86, sy: 2.32, yaw: 2.05, tilt: 0.22 },
         { x: 0.06, z: -0.38, dim: 1.44, sx: 0.78, sy: 2.04, yaw: 1.32, tilt: 0.14 },
         { x: -0.48, z: 0.02, dim: 0.96, sx: 0.76, sy: 1.34, yaw: 4.45, tilt: 0.14 },
         { x: 0.48, z: -0.02, dim: 0.94, sx: 0.76, sy: 1.30, yaw: 3.18, tilt: 0.12 },

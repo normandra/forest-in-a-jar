@@ -281,6 +281,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     3.7,
     0.68
   );
+  const humusWetArr = new Float32Array(capHumus).fill(0.65);
+  const humusWetAttr = new THREE.InstancedBufferAttribute(humusWetArr, 1);
+  humusGeo.setAttribute('aGrainWet', humusWetAttr);
   const humusMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
@@ -291,13 +294,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.0,
     envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v5';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v6';
   humusMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'varying vec3 vSoilWorldPos;\n' +
+      'attribute float aGrainWet;\nvarying float vGrainWet;\nvarying vec3 vSoilWorldPos;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        vGrainWet = aGrainWet;
         #ifdef USE_INSTANCING
           vec4 sWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
         #else
@@ -307,7 +311,8 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       );
 
     shader.fragmentShader =
-      `varying vec3 vSoilWorldPos;
+      `varying float vGrainWet;
+      varying vec3 vSoilWorldPos;
       float soilHash(vec3 p) {
         p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
         p *= 17.0;
@@ -338,7 +343,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           diffuseColor.rgb *= (0.64 + 0.62 * soilGrain) * peatTone;
           float sandSpeck = smoothstep(0.84, 0.96, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.088, 0.062), sandSpeck * 0.32);
-          float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
+          float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
           float capWick = 1.0 - smoothstep(0.28, 0.44, vSoilWorldPos.y);
           diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);`
         )
@@ -358,8 +363,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
           float glintMask = smoothstep(0.68, 0.92, soilNoise(vSoilWorldPos * 195.0));
-          float rimWetR = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
-          roughnessFactor = clamp(roughnessFactor - 0.06 * glintMask - 0.18 * rimWetR, 0.62, 0.98);`
+          float rimWetR = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
+          float wetGloss = clamp(vGrainWet, 0.0, 1.0);
+          float dryRough = mix(0.95, 0.56, smoothstep(0.20, 0.92, wetGloss));
+          roughnessFactor = clamp(min(roughnessFactor, dryRough) - 0.05 * glintMask - 0.10 * rimWetR, 0.48, 0.98);`
         );
   };
   const humusInst = new THREE.InstancedMesh(humusGeo, humusMat, capHumus);
@@ -642,13 +649,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           const depthFactor = granular.insideJar[i]
             ? Math.max(0.54, Math.min(1.0, 0.64 + (granular.py[i] - 0.30) * 0.68))
             : 0.92;
-          const peatTop = granular.insideJar[i] && granular.py[i] > 0.72
-            ? Math.min(1, (granular.py[i] - 0.72) / 0.14)
+          const peatTop = granular.insideJar[i] && granular.py[i] > 0.62
+            ? Math.min(1, (granular.py[i] - 0.62) / 0.14)
             : 0;
           const peatWarmH = peatTop * 0.008;
           const peatWarmL = 1.0 + peatTop * 0.24;
           const gWet = granular.moisture ? granular.moisture[i] : topWet;
           const gWetDark = 1.0 - Math.min(1, Math.max(0, gWet)) * 0.38;
+          humusWetArr[cH] = gWet;
           if (sk === 2) {
             dummy.scale.set(r * 1.38 * pack, r * 1.12 * pack, r * 1.32 * pack);
             cTmp.setHSL(0.060 + hue * 0.02 + peatWarmH, 0.56, (0.032 + hue * 0.022) * gWetDark * depthFactor * peatWarmL);
@@ -666,7 +674,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
 
           if (cR < capRoot && (i % 19 === 0)) {
             const rXZ = Math.hypot(granular.px[i], granular.pz[i]);
-            if ((granular.insideJar[i] && rXZ > 0.88 && granular.py[i] > 0.36 && granular.py[i] < 0.78) || !granular.insideJar[i]) {
+            if ((granular.insideJar[i] && rXZ > 0.88 && granular.py[i] > 0.36 && granular.py[i] < 0.68) || !granular.insideJar[i]) {
               const clampPull = granular.insideJar[i] && rXZ > 0.995 ? 0.995 / rXZ : 1.0;
               dummy.position.set(granular.px[i] * clampPull, granular.py[i], granular.pz[i] * clampPull);
               const ang = Math.atan2(granular.pz[i], granular.px[i]);
@@ -699,7 +707,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
               let fy = granular.py[i] + fleckOff.y;
               let fz = granular.pz[i] + fleckOff.z;
               if (granular.insideJar[i]) {
-                if (granular.py[i] > 0.76 && fy > granular.py[i]) {
+                if (granular.py[i] > 0.66 && fy > granular.py[i]) {
                   fy = granular.py[i] - Math.abs(fleckOff.y) * 0.5;
                 }
                 const fr = Math.hypot(fx, fz);
@@ -764,6 +772,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       if (cH > 0) {
         humusInst.instanceMatrix.needsUpdate = true;
         if (humusInst.instanceColor) humusInst.instanceColor.needsUpdate = true;
+        humusWetAttr.needsUpdate = true;
       }
       if (cF > 0) {
         microFleckInst.instanceMatrix.needsUpdate = true;

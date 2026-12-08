@@ -264,7 +264,7 @@ function assertFinitePhysics(phys) {
     if (gw.insideJar[i] && gw.py[i] < 0.22) {
       botSum += m;
       botN++;
-    } else if (gw.insideJar[i] && gw.py[i] > 0.65) {
+    } else if (gw.insideJar[i] && gw.py[i] > 0.55) {
       topSum += m;
       topN++;
     }
@@ -278,7 +278,7 @@ function assertFinitePhysics(phys) {
   gw.sprayMoisture(0.32);
   let topSumAfter = 0;
   for (let i = 0; i < gw.maxGrains; i++) {
-    if (gw.active[i] && gw.insideJar[i] && gw.py[i] > 0.65) {
+    if (gw.active[i] && gw.insideJar[i] && gw.py[i] > 0.55) {
       topSumAfter += gw.moisture[i];
     }
   }

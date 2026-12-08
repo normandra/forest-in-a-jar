@@ -95,7 +95,7 @@ export function defaultTerrainHeight(x, z) {
     0.024 * Math.sin(x * 5.4 + 0.4) * Math.cos(z * 5.0 - 0.3) +
     0.015 * Math.sin((x + z) * 9.4) +
     0.009 * Math.cos(x * 16.0 - z * 14.0);
-  return 0.85 + rimWave * (0.4 + 0.6 * (r / 1.065)) + (terrace + micro) * edgeFade;
+  return 0.74 + rimWave * (0.4 + 0.6 * (r / 1.065)) + (terrace + micro) * edgeFade;
 }
 
 function quatRotateVec(q, v) {
@@ -334,8 +334,8 @@ export class GranularWorld {
     placeBand(
       nHumus,
       GRAIN_HUMUS,
-      0.046,
-      0.054,
+      0.042,
+      0.050,
       () => 0.305,
       (x, z, r) => defaultTerrainHeight(x, z) - r * 0.30,
       0.92,
@@ -673,8 +673,8 @@ export class GranularWorld {
    */
   sprayMoisture(amount = 0.30) {
     for (let i = 0; i < this.maxGrains; i++) {
-      if (!this.active[i] || !this.insideJar[i] || this.py[i] <= 0.58) continue;
-      const topW = clamp((this.py[i] - 0.58) / 0.28, 0.15, 1.0);
+      if (!this.active[i] || !this.insideJar[i] || this.py[i] <= 0.50) continue;
+      const topW = clamp((this.py[i] - 0.50) / 0.24, 0.15, 1.0);
       this.moisture[i] = clamp(this.moisture[i] + amount * topW, 0.05, 0.98);
     }
   }

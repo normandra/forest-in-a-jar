@@ -486,6 +486,23 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   baseRimMesh.renderOrder = 3;
   group.add(baseRimMesh);
 
+  const heelMeniscusMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(1.092, 0.014, 10, 64),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x5a9a86,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      roughness: 0.03,
+      clearcoat: 1.0,
+      envMapIntensity: 1.45,
+    })
+  );
+  heelMeniscusMesh.rotation.x = Math.PI / 2;
+  heelMeniscusMesh.position.y = 0.105;
+  heelMeniscusMesh.renderOrder = 3;
+  group.add(heelMeniscusMesh);
+
   // 1B. 3D Spiderweb Glass Fracture Lines (18 jagged rays + 3 concentric spiderweb rings)
   const crackGroup = new THREE.Group();
   const crackMat = new THREE.LineBasicMaterial({
@@ -734,6 +751,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       innerLipMesh.visible = false;
       basePuckMesh.visible = false;
       baseRimMesh.visible = false;
+      heelMeniscusMesh.visible = false;
       mistVeilMesh.visible = false;
       dropMesh.visible = false;
       crackGroup.visible = false;
@@ -745,6 +763,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       innerLipMesh.visible = true;
       basePuckMesh.visible = true;
       baseRimMesh.visible = true;
+      heelMeniscusMesh.visible = true;
       mistVeilMesh.visible = false;
       dropMesh.visible = false;
       crackGroup.visible = glassState === 'cracked';
@@ -756,6 +775,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       innerLipMesh.visible = true;
       basePuckMesh.visible = true;
       baseRimMesh.visible = true;
+      heelMeniscusMesh.visible = true;
       mistVeilMesh.visible = true;
       dropMesh.visible = true;
       crackGroup.visible = glassState === 'cracked';

@@ -54,16 +54,31 @@ export class JarInteraction {
     this.scene.add(this._rippleMesh);
     this._rippleTimer = 0;
 
-    // Translucent tactile brush indicator in Poke / Push mode
-    const cursorGeo = new THREE.SphereGeometry(0.16, 16, 12);
-    this._pokeCursorMat = new THREE.MeshBasicMaterial({
-      color: 0x62f5a8,
-      transparent: true,
-      opacity: 0.22,
-      wireframe: true,
-      depthWrite: false,
-    });
-    this._pokeCursor = new THREE.Mesh(cursorGeo, this._pokeCursorMat);
+    // Translucent tactile sculpting halo in Poke / Push mode
+    const pokeGroup = new THREE.Group();
+    const pokeSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.115, 18, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xa8f5cf,
+        transparent: true,
+        opacity: 0.13,
+        depthWrite: false,
+      })
+    );
+    pokeSphere.renderOrder = 9;
+    this._pokeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.112, 0.128, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xcafce2,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this._pokeRing.renderOrder = 9;
+    pokeGroup.add(pokeSphere, this._pokeRing);
+    this._pokeCursor = pokeGroup;
     this._pokeCursor.visible = false;
     this._pokeCursor.renderOrder = 9;
     this.scene.add(this._pokeCursor);
@@ -186,7 +201,7 @@ export class JarInteraction {
     this._pokeCursor.position.copy(hit.point);
     this._pokeCursor.visible = true;
     this.spawnRipple(hit.point, worldNormal);
-    this.callbacks.onPoke?.(hit.point, pushDir, 0.28, 1.0);
+    this.callbacks.onPoke?.(hit.point, pushDir, 0.26, 0.90);
   }
 
   _handleDown(e) {
@@ -243,11 +258,11 @@ export class JarInteraction {
         const dtS = Math.max(0.008, (now - this._lastPokeMoveMs) / 1000);
         this._lastPokeMoveMs = now;
         this._tmpVel.subVectors(curPt, this._pokePrevHit).divideScalar(dtS);
-        this._tmpVel.clampLength(0, 8.5);
+        this._tmpVel.clampLength(0, 6.2);
         this._pokePrevHit.copy(curPt);
         this._pokeCursor.position.copy(curPt);
         this._pokeCursor.visible = true;
-        this.callbacks.onPoke?.(curPt, this._tmpVel, 0.28, 0.85);
+        this.callbacks.onPoke?.(curPt, this._tmpVel, 0.24, 0.72);
       }
       return;
     }
@@ -330,6 +345,9 @@ export class JarInteraction {
   }
 
   update(dtReal) {
+    if (this._pokeCursor.visible) {
+      this._pokeRing.lookAt(this.camera.position);
+    }
     if (this._rippleTimer > 0) {
       this._rippleTimer = Math.max(0, this._rippleTimer - dtReal);
       const t = 1 - this._rippleTimer / 0.42;

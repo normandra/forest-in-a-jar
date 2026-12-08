@@ -663,7 +663,7 @@ export class PhotorealismLoader {
           m.emissiveIntensity = 0.06;
           m.roughness = fernRough[i % fernRough.length];
           m.envMapIntensity = 0.52;
-          if (this.flora?.sssUniforms) applyBotanicalSSS(m, this.flora.sssUniforms, 0x98dc40, 1.05);
+          if (this.flora?.sssUniforms) applyBotanicalSSS(m, this.flora.sssUniforms, 0xa4e646, 1.24);
           if (!mats.includes(m)) mats.push(m);
         }
         fernObj.scale.set(pl.sx, pl.sy, pl.sx);

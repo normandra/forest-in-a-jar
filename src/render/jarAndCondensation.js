@@ -384,14 +384,14 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const basePuckMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(1.08, 1.04, 0.068, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0x8ccab4,
+      color: 0x82c4ac,
       transparent: true,
       opacity: 0.30,
       depthWrite: false,
-      roughness: 0.03,
+      roughness: 0.025,
       metalness: 0.04,
       clearcoat: 1.0,
-      envMapIntensity: 1.4,
+      envMapIntensity: 1.8,
     })
   );
   basePuckMesh.position.y = 0.034;

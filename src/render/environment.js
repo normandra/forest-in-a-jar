@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.FogExp2(0x281e17, 0.062);
+  scene.fog = new THREE.FogExp2(0x2b241f, 0.072);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -128,13 +128,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
         vec2 sDir = normalize(-uSunXZ + vec2(1e-5));
-        float ring = exp(-pow((r - 0.68) * 5.2, 2.0));
-        float innerSoft = exp(-pow((r - 0.54) * 3.8, 2.0)) * 0.45;
-        float crescent = pow(max(0.0, dot(normalize(p + vec2(1e-5)), sDir)), 1.6);
+        float ring = exp(-pow((r - 0.72) * 11.0, 2.0));
+        float innerSoft = exp(-pow((r - 0.62) * 7.5, 2.0)) * 0.18;
+        float crescent = pow(max(0.0, dot(normalize(p + vec2(1e-5)), sDir)), 2.8);
         float edgeFade = smoothstep(1.0, 0.72, r);
         float focusGlow = (ring + innerSoft) * crescent * edgeFade;
-        vec3 tint = mix(vec3(0.92, 0.76, 0.44), vec3(0.78, 0.94, 0.84), smoothstep(0.55, 0.82, r));
-        gl_FragColor = vec4(tint * focusGlow, clamp(focusGlow * uOpacity, 0.0, 0.18));
+        vec3 tint = mix(vec3(0.95, 0.78, 0.42), vec3(0.76, 0.94, 0.80), smoothstep(0.60, 0.84, r));
+        gl_FragColor = vec4(tint * focusGlow, clamp(focusGlow * uOpacity, 0.0, 0.10));
       }
     `,
   });
@@ -144,6 +144,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   scene.add(causticDisc);
   let jarBaseX = 0;
   let jarBaseZ = 0;
+  let causticTiltFade = 1.0;
 
   // --- Lights ---
   const sunLight = new THREE.DirectionalLight(0xfff1d6, 3.1);
@@ -279,6 +280,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       contactShadow.position.set(jp.x, 0.002, jp.z);
       penumbraShadow.position.set(jp.x - 0.14, 0.0015, jp.z - 0.10);
       const lift = Math.max(0, jp.y);
+      const jq = physState.jarQuat || { x: 0, y: 0, z: 0, w: 1 };
+      const upY = Math.max(0, 1 - 2 * (jq.x * jq.x + jq.z * jq.z));
+      causticTiltFade = Math.max(0, (upY - 0.85) / 0.15) * Math.exp(-lift * 2.0);
       contactShadowMat.opacity = Math.max(0.08, 0.78 * Math.exp(-lift * 1.6));
       penumbraShadowMat.opacity = Math.max(0.04, 0.36 * Math.exp(-lift * 1.1));
       const s = 1.0 + Math.min(0.45, lift * 0.35);
@@ -302,7 +306,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         scene.background = nextBgTex;
         if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.85, 0);
         scene.backgroundBlurriness = 0.52;
-        scene.backgroundIntensity = 0.30;
+        scene.backgroundIntensity = 0.22;
       }
     },
     update(simState, dtReal) {
@@ -349,13 +353,13 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         0.004,
         jarBaseZ - sunLight.position.z * 0.075
       );
-      causticUniforms.uOpacity.value = Math.min(0.18, Math.max(0.02, dayVis * 0.16));
+      causticUniforms.uOpacity.value = Math.min(0.095, Math.max(0.01, dayVis * 0.088)) * causticTiltFade;
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
       if (hasHdriEnv) {
         scene.environmentIntensity = 0.68 + dayVis * 0.48;
-        scene.backgroundIntensity = 0.08 + dayVis * 0.24;
+        scene.backgroundIntensity = 0.06 + dayVis * 0.16;
       } else {
         scene.environmentIntensity = 0.65 + dayVis * 0.48;
         if (scene.background && scene.background.isColor) {

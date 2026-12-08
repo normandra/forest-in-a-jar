@@ -113,14 +113,17 @@ export function createGlassShardsSystem(scene, isMobile = false) {
   scene.add(group);
 
   const shardMat = new THREE.MeshPhysicalMaterial({
-    color: 0xbaf0de,
+    color: 0xd8f5ec,
     transparent: true,
-    opacity: 0.50,
-    roughness: 0.02,
-    metalness: 0.06,
-    clearcoat: 1.0,
+    opacity: 0.24,
+    depthWrite: false,
+    roughness: 0.015,
+    metalness: 0.04,
+    ior: 1.51,
+    reflectivity: 0.9,
+    clearcoat: 0.5,
     clearcoatRoughness: 0.02,
-    envMapIntensity: 2.3,
+    envMapIntensity: 2.0,
     side: THREE.DoubleSide,
   });
 

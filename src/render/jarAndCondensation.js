@@ -334,8 +334,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float mullionH = smoothstep(0.025, 0.055, abs(R.y - 0.26));
         float mullionV = smoothstep(0.022, 0.050, abs(R.z - 0.54));
         float mullionMask = 0.22 + 0.78 * mullionH * mullionV;
-        float band1 = smoothstep(0.910, 0.982, dot(R, winDir1)) * 0.46 * mullionMask;
-        float band2 = smoothstep(0.930, 0.988, dot(R, winDir2)) * 0.22;
+        float band1 = smoothstep(0.945, 0.992, dot(R, winDir1)) * 0.42 * mullionMask;
+        float band2 = smoothstep(0.940, 0.992, dot(R, winDir2)) * 0.28;
 
         vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2;
         float alpha = clamp(fresnel + band1 + band2, 0.0, 0.92);
@@ -617,9 +617,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   // 5. Realistic Dark-Amber Perched Water Volume + Subtle Specular Capillary Meniscus (wraps cleanly outside LECA pebbles inside 1.12 glass)
   const waterVolGeo = new THREE.CylinderGeometry(1.090, 1.084, 1.0, 64, 1, true);
   const waterVolMat = new THREE.MeshPhysicalMaterial({
-    color: 0x162d36,
+    color: 0x1e383c,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.42,
     depthWrite: false,
     roughness: 0.04,
     metalness: 0.08,
@@ -633,13 +633,14 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const meniscusGeo = new THREE.TorusGeometry(1.088, 0.0045, 8, 64);
   meniscusGeo.rotateX(Math.PI / 2);
   const meniscusMat = new THREE.MeshPhysicalMaterial({
-    color: 0x6ea6b8,
+    color: 0x8cc2cc,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.62,
     depthWrite: false,
-    roughness: 0.03,
+    roughness: 0.02,
     metalness: 0.2,
     clearcoat: 1.0,
+    envMapIntensity: 2.2,
   });
   const waterMeniscus = new THREE.Mesh(meniscusGeo, meniscusMat);
   waterMeniscus.renderOrder = 1;

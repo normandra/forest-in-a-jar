@@ -178,7 +178,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.02,
     envMapIntensity: 0.42,
   });
-  lecaMat.customProgramCacheKey = () => 'leca-porous-v1';
+  lecaMat.customProgramCacheKey = () => 'leca-porous-v2';
   lecaMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vLecaWorldPos;\n' +
@@ -215,7 +215,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float pit = lecaNoise(vLecaWorldPos * 160.0);
-        diffuseColor.rgb *= (0.78 + 0.36 * pit);`
+        float wetBandC = 1.0 - smoothstep(0.14, 0.24, vLecaWorldPos.y);
+        diffuseColor.rgb *= (0.78 + 0.36 * pit) * (1.0 - 0.30 * wetBandC);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float wetBandR = 1.0 - smoothstep(0.14, 0.24, vLecaWorldPos.y);
+        roughnessFactor = clamp(roughnessFactor - 0.44 * wetBandR, 0.14, 0.92);`
       );
   };
   const lecaInst = new THREE.InstancedMesh(lecaGeo, lecaMat, capLeca);

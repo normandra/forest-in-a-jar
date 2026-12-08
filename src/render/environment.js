@@ -300,8 +300,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       if (scene.environmentRotation) scene.environmentRotation.set(0, -1.05, 0);
       if (nextBgTex) {
         scene.background = nextBgTex;
-        if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.05, 0);
-        scene.backgroundBlurriness = 0.38;
+        if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.85, 0);
+        scene.backgroundBlurriness = 0.52;
         scene.backgroundIntensity = 0.30;
       }
     },

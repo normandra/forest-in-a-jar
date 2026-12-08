@@ -406,12 +406,12 @@ export class PhotorealismLoader {
       const woodGroup = new THREE.Group();
       const mats = [];
       const gw = this.physics?.granular;
-      const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.18, mats);
-      const mainSoilY = gw ? gw.sampleSoilY(-0.22, -0.18, terrainHeight(-0.22, -0.18)) : terrainHeight(-0.22, -0.18);
-      mainBranch.position.set(-0.22, mainSoilY - 0.07, -0.18);
-      mainBranch.rotation.set(0.48, 0.68, -0.62);
+      const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.32, mats);
+      const mainSoilY = gw ? gw.sampleSoilY(-0.20, -0.18, terrainHeight(-0.20, -0.18)) : terrainHeight(-0.20, -0.18);
+      mainBranch.position.set(-0.20, mainSoilY - 0.08, -0.18);
+      mainBranch.rotation.set(0.24, 0.52, -0.34);
       woodGroup.add(mainBranch);
-      clampInsideJar(mainBranch, 0.78, 1.92);
+      clampInsideJar(mainBranch, 0.78, 2.08);
 
       this.onRegisterProp?.({
         id: 'photo_wood_main',
@@ -551,8 +551,8 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.26, z: -0.28, dim: 1.46, sx: 0.78, sy: 1.98, yaw: 0.40, tilt: 0.06 },
-        { x: 0.04, z: -0.34, dim: 1.42, sx: 0.78, sy: 1.92, yaw: 2.00, tilt: 0.07 },
+        { x: -0.26, z: -0.28, dim: 1.56, sx: 0.78, sy: 2.18, yaw: 0.40, tilt: 0.06 },
+        { x: 0.04, z: -0.34, dim: 1.50, sx: 0.78, sy: 2.12, yaw: 2.00, tilt: 0.07 },
         { x: -0.08, z: -0.14, dim: 1.32, sx: 0.76, sy: 1.80, yaw: 1.15, tilt: 0.05 },
         { x: -0.34, z: 0.04, dim: 0.96, sx: 0.72, sy: 1.32, yaw: 4.30, tilt: 0.06 },
         { x: 0.34, z: -0.02, dim: 0.92, sx: 0.72, sy: 1.28, yaw: 3.10, tilt: 0.05 },
@@ -575,7 +575,7 @@ export class PhotorealismLoader {
         pivot.rotation.x = pl.tilt;
         pivot.add(fernObj);
         root.add(pivot);
-        clampInsideJar(root, 0.84, 2.42);
+        clampInsideJar(root, 0.84, 2.48);
         ferns.push({ id: `photo_fern_${i}`, root, pivot, baseTilt: pl.tilt, yaw: pl.yaw, phase: i * 1.9 });
 
         this.onRegisterProp?.({

@@ -620,12 +620,12 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.22, z: -0.32, dim: 1.58, sx: 0.78, sy: 2.24, yaw: 0.42, tilt: 0.06 },
-        { x: 0.12, z: -0.34, dim: 1.52, sx: 0.78, sy: 2.16, yaw: 2.05, tilt: 0.07 },
-        { x: -0.04, z: -0.24, dim: 1.34, sx: 0.76, sy: 1.84, yaw: 1.18, tilt: 0.05 },
-        { x: -0.46, z: 0.02, dim: 0.96, sx: 0.72, sy: 1.34, yaw: 4.35, tilt: 0.06 },
-        { x: 0.46, z: -0.06, dim: 0.92, sx: 0.72, sy: 1.28, yaw: 3.12, tilt: 0.05 },
-        { x: 0.28, z: -0.24, dim: 0.88, sx: 0.72, sy: 1.26, yaw: 5.15, tilt: 0.04 },
+        { x: -0.26, z: -0.30, dim: 1.62, sx: 0.86, sy: 2.34, yaw: 0.58, tilt: 0.15 },
+        { x: 0.16, z: -0.32, dim: 1.56, sx: 0.86, sy: 2.22, yaw: 2.18, tilt: 0.16 },
+        { x: -0.04, z: -0.24, dim: 1.36, sx: 0.80, sy: 1.88, yaw: 1.18, tilt: 0.08 },
+        { x: -0.46, z: 0.04, dim: 1.00, sx: 0.78, sy: 1.38, yaw: 4.45, tilt: 0.12 },
+        { x: 0.46, z: -0.04, dim: 0.96, sx: 0.78, sy: 1.32, yaw: 3.18, tilt: 0.10 },
+        { x: 0.28, z: -0.22, dim: 0.90, sx: 0.76, sy: 1.28, yaw: 5.15, tilt: 0.08 },
       ];
       const ferns = [];
       const mats = [];

@@ -311,12 +311,6 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     },
     setHdriEnvironment(nextEnvRT, nextBgTex) {
       if (!nextEnvRT || !nextEnvRT.texture) return;
-      if (activeEnvRT && activeEnvRT !== envRT && activeEnvRT !== nextEnvRT) {
-        activeEnvRT.dispose();
-      }
-      if (activeBgTex && activeBgTex !== nextBgTex) {
-        activeBgTex.dispose();
-      }
       activeEnvRT = nextEnvRT;
       activeBgTex = nextBgTex || null;
       hasHdriEnv = true;

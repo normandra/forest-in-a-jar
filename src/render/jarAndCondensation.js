@@ -55,18 +55,25 @@ class CondensationSimulator {
     this.mistTexture.wrapT = THREE.ClampToEdgeWrapping;
     this.mistTexture.colorSpace = THREE.SRGBColorSpace;
 
-    // Seed initial droplets with humid lower sweat-band micro-beads & upper clustered patches
+    // Seed initial droplets: lower sweat-band micro-beads, curved shoulder beads & upper clustered patches
     this.droplets = [];
     const initCount = Math.round(this.maxDrops * 0.68);
     const patchCenters = [0.14, 0.58, 0.86];
     for (let i = 0; i < initCount; i++) {
-      const isSweatBand = i % 9 < 4;
+      const bandSlot = i % 9;
       let u = Math.random();
-      if (isSweatBand) {
+      if (bandSlot < 4) {
         this.droplets.push({
           u,
           y: 0.92 + Math.random() * 0.78,
           r: 0.0020 + Math.random() * 0.0065,
+          vy: 0,
+        });
+      } else if (bandSlot === 4) {
+        this.droplets.push({
+          u,
+          y: 2.18 + Math.random() * 0.34,
+          r: 0.0020 + Math.random() * 0.0052,
           vy: 0,
         });
       } else {
@@ -76,7 +83,7 @@ class CondensationSimulator {
         }
         this.droplets.push({
           u,
-          y: 0.96 + Math.random() * 1.46,
+          y: 0.96 + Math.random() * 1.50,
           r: 0.0022 + Math.random() * 0.0085,
           vy: 0,
         });
@@ -151,7 +158,7 @@ class CondensationSimulator {
     if (condNorm > 0.12 && this.droplets.length < this.maxDrops && Math.random() < condNorm * 0.7) {
       this.droplets.push({
         u: Math.random(),
-        y: 1.0 + Math.random() * 1.42,
+        y: 1.0 + Math.random() * 1.50,
         r: 0.005 + Math.random() * 0.005,
         vy: 0,
       });
@@ -591,7 +598,6 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     new THREE.Vector2(0.0, 0.17),
   ];
   const corkGeo = new THREE.LatheGeometry(corkProfile, 48);
-  corkGeo.computeVertexNormals();
   const cPos = corkGeo.attributes.position;
   const cNorm = corkGeo.attributes.normal;
   const corkUv = corkGeo.attributes.uv;
@@ -785,10 +791,13 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
           const d = drops[i];
           const ang = d.u * Math.PI * 2;
           const rad = jarRadiusAtY(d.y) - 0.012;
-          const x = Math.cos(ang) * rad;
-          const z = Math.sin(ang) * rad;
+          const cosA = Math.cos(ang);
+          const sinA = Math.sin(ang);
+          const x = cosA * rad;
+          const z = sinA * rad;
+          const slopeDrDy = (jarRadiusAtY(d.y + 0.02) - jarRadiusAtY(d.y - 0.02)) / 0.04;
           dummy.position.set(x, d.y, z);
-          lookTarget.set(x * 2, d.y, z * 2);
+          lookTarget.set(x + cosA, d.y - slopeDrDy, z + sinA);
           dummy.lookAt(lookTarget);
           const stretch = d.vy > 0.015 ? 1.0 + Math.min(0.65, d.vy * 1.8) : 1.0;
           dummy.scale.set(d.r * 1.22, d.r * 1.22 * stretch, d.r * 0.72);

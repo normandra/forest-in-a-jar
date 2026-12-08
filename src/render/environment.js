@@ -125,6 +125,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
   const causticUniforms = {
     uOpacity: { value: 0.14 },
     uSunXZ: { value: new THREE.Vector2(0.75, 0.65) },
+    uGrowMix: { value: 0.0 },
   };
   const causticMat = new THREE.ShaderMaterial({
     uniforms: causticUniforms,
@@ -141,6 +142,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     fragmentShader: `
       uniform float uOpacity;
       uniform vec2 uSunXZ;
+      uniform float uGrowMix;
       varying vec2 vUv;
       void main() {
         vec2 p = (vUv - 0.5) * 2.0;
@@ -151,7 +153,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         float crescent = pow(max(0.0, dot(normalize(p + vec2(1e-5)), sDir)), 2.8);
         float edgeFade = smoothstep(1.0, 0.72, r);
         float focusGlow = (ring + innerSoft) * crescent * edgeFade;
-        vec3 tint = mix(vec3(0.95, 0.78, 0.42), vec3(0.76, 0.94, 0.80), smoothstep(0.60, 0.84, r));
+        vec3 sunTint = mix(vec3(0.95, 0.78, 0.42), vec3(0.76, 0.94, 0.80), smoothstep(0.60, 0.84, r));
+        vec3 growTint = mix(vec3(1.0, 0.62, 0.88), vec3(0.84, 0.68, 1.0), smoothstep(0.60, 0.84, r));
+        vec3 tint = mix(sunTint, growTint, uGrowMix);
         gl_FragColor = vec4(tint * focusGlow, clamp(focusGlow * uOpacity, 0.0, 0.10));
       }
     `,
@@ -352,6 +356,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         growSpot.intensity = dayVis * 5.2;
         beamUniforms.uColor.value.setHex(0xffc9f4);
         beamUniforms.uOpacity.value = dayVis * 0.028;
+        causticUniforms.uGrowMix.value = 1.0;
       } else {
         growSpot.intensity = 0;
         sunLight.intensity = 0.30 + dayVis * 3.45;
@@ -359,6 +364,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
         sunLight.color.copy(sunDayColor).lerp(sunDuskColor, lowSunMix * 0.55);
         beamUniforms.uColor.value.copy(sunLight.color);
         beamUniforms.uOpacity.value = Math.max(0, dayVis - 0.12) * 0.016;
+        causticUniforms.uGrowMix.value = 0.0;
       }
 
       beamMesh.position.set(

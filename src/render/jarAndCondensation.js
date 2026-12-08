@@ -503,6 +503,37 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   heelMeniscusMesh.renderOrder = 3;
   group.add(heelMeniscusMesh);
 
+  // Microscopic hand-blown glassmaker seed bubbles embedded inside thick heel & neck lip
+  const seedBubbleGeo = new THREE.SphereGeometry(1, 8, 6);
+  const seedBubbleMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdcf4ec,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    roughness: 0.02,
+    clearcoat: 1.0,
+    envMapIntensity: 2.0,
+  });
+  const seedBubbleCount = 16;
+  const seedBubbleMesh = new THREE.InstancedMesh(seedBubbleGeo, seedBubbleMat, seedBubbleCount);
+  const sbDummy = new THREE.Object3D();
+  for (let i = 0; i < seedBubbleCount; i++) {
+    const isHeel = i < 10;
+    const tFrac = isHeel ? i / 10 : (i - 10) / 6;
+    const by = isHeel ? 0.05 + tFrac * 0.09 : 2.66 + tFrac * 0.18;
+    const ang = i * 2.39996 + 0.4;
+    const rWall = jarRadiusAtY(by) - 0.014;
+    const rBub = 0.004 + ((i * 37) % 11) * 0.00032;
+    sbDummy.position.set(Math.cos(ang) * rWall, by, Math.sin(ang) * rWall);
+    sbDummy.rotation.set(0, -ang, 0);
+    sbDummy.scale.set(rBub, rBub * 1.45, rBub * 0.9);
+    sbDummy.updateMatrix();
+    seedBubbleMesh.setMatrixAt(i, sbDummy.matrix);
+  }
+  seedBubbleMesh.instanceMatrix.needsUpdate = true;
+  seedBubbleMesh.renderOrder = 3;
+  group.add(seedBubbleMesh);
+
   // 1B. 3D Spiderweb Glass Fracture Lines (18 jagged rays + 3 concentric spiderweb rings)
   const crackGroup = new THREE.Group();
   const crackMat = new THREE.LineBasicMaterial({
@@ -688,13 +719,20 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   corkMesh.receiveShadow = true;
   corkGroup.add(corkMesh);
 
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb5914a, roughness: 0.32, metalness: 0.85 });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xc9a35a,
+    roughness: 0.24,
+    metalness: 0.90,
+    envMapIntensity: 1.45,
+  });
   const brassWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 20), brassMat);
   brassWasher.position.y = 0.172;
+  brassWasher.castShadow = true;
   corkGroup.add(brassWasher);
 
   const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.011, 10, 24), brassMat);
   brassRing.position.y = 0.21;
+  brassRing.castShadow = true;
   corkGroup.add(brassRing);
 
   const corkClosedPos = new THREE.Vector3(0, 2.86, 0);
@@ -752,6 +790,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       basePuckMesh.visible = false;
       baseRimMesh.visible = false;
       heelMeniscusMesh.visible = false;
+      seedBubbleMesh.visible = false;
       mistVeilMesh.visible = false;
       dropMesh.visible = false;
       crackGroup.visible = false;
@@ -764,6 +803,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       basePuckMesh.visible = true;
       baseRimMesh.visible = true;
       heelMeniscusMesh.visible = true;
+      seedBubbleMesh.visible = true;
       mistVeilMesh.visible = false;
       dropMesh.visible = false;
       crackGroup.visible = glassState === 'cracked';
@@ -776,6 +816,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       basePuckMesh.visible = true;
       baseRimMesh.visible = true;
       heelMeniscusMesh.visible = true;
+      seedBubbleMesh.visible = true;
       mistVeilMesh.visible = true;
       dropMesh.visible = true;
       crackGroup.visible = glassState === 'cracked';

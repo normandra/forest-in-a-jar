@@ -378,9 +378,9 @@ export function createProceduralTextures() {
       ctx.fill();
     }
 
-    // Crisp central midrib & branching arcuate veins (characteristic Fittonia silver-white with faint blush)
+    // Crisp central midrib & branching arcuate veins (characteristic Fittonia blush-ivory rose venation)
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(228, 240, 224, 0.92)';
+    ctx.strokeStyle = 'rgba(244, 214, 218, 0.94)';
     ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.moveTo(w * 0.5, h * 0.96);
@@ -392,7 +392,7 @@ export function createProceduralTextures() {
       const yStart = h * (0.86 - i * 0.105);
       const yEnd = h * (0.68 - i * 0.095);
       for (const side of [-1, 1]) {
-        ctx.strokeStyle = 'rgba(222, 236, 218, 0.85)';
+        ctx.strokeStyle = 'rgba(238, 206, 212, 0.88)';
         ctx.lineWidth = Math.max(2.0, 4.6 - i * 0.42);
         ctx.beginPath();
         ctx.moveTo(w * 0.5, yStart);
@@ -407,7 +407,7 @@ export function createProceduralTextures() {
         ctx.stroke();
 
         // Fine tertiary sub-veins
-        ctx.strokeStyle = 'rgba(208, 228, 204, 0.46)';
+        ctx.strokeStyle = 'rgba(226, 194, 202, 0.52)';
         ctx.lineWidth = 1.4;
         for (let t = 0.28; t <= 0.82; t += 0.26) {
           const vx = w * (0.5 + side * 0.36 * t);

@@ -173,10 +173,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const lecaMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     normalMap: textures.floorNormal,
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    roughness: 0.64,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughness: 0.74,
     metalness: 0.02,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.34,
   });
   lecaMat.customProgramCacheKey = () => 'leca-porous-v2';
   lecaMat.onBeforeCompile = (shader) => {
@@ -231,16 +231,18 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   lecaInst.frustumCulled = false;
   group.add(lecaInst);
 
-  // 2. Live Individual Fractured Activated Charcoal Chips (crisp flat-faceted striated carbon splinters)
-  const charGeo = createSmoothClodGeo(1, 5, 3, 0.42, 5.4);
+  // 2. Live Individual Fractured Activated Charcoal Chips (irregular 3-lobe striated carbon granules)
+  const charGeo = createClusteredGranuleGeo(makeClusterSpecs(3, 0.34, 0.48, 0.34, 5.4), 5, 4, 0.26, 5.4);
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    flatShading: true,
-    roughness: 0.68,
+    vertexColors: true,
+    normalMap: textures.floorNormal,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    roughness: 0.72,
     metalness: 0.04,
     envMapIntensity: 0.12,
   });
-  charMat.customProgramCacheKey = () => 'char-woodgrain-v1';
+  charMat.customProgramCacheKey = () => 'char-woodgrain-v2';
   charMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vCharWorldPos;\n' +
@@ -680,16 +682,26 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
             for (let m = 0; m < specsPer; m++) {
               const sHash = ((i * 73 + m * 197) % 100) / 100;
               fleckOff.set(
-                Math.sin(i * 1.7 + m * 2.4) * r * 0.74,
-                Math.cos(i * 2.3 - m * 1.9) * r * 0.70,
-                Math.sin(i * 3.1 + m * 1.1) * r * 0.74
+                Math.sin(i * 1.7 + m * 2.4) * r * 0.48,
+                Math.cos(i * 2.3 - m * 1.9) * r * 0.44,
+                Math.sin(i * 3.1 + m * 1.1) * r * 0.48
               );
               fleckOff.applyQuaternion(dummy.quaternion);
-              dummy.position.set(
-                granular.px[i] + fleckOff.x,
-                granular.py[i] + fleckOff.y,
-                granular.pz[i] + fleckOff.z
-              );
+              let fx = granular.px[i] + fleckOff.x;
+              let fy = granular.py[i] + fleckOff.y;
+              let fz = granular.pz[i] + fleckOff.z;
+              if (granular.insideJar[i]) {
+                if (granular.py[i] > 0.76 && fy > granular.py[i]) {
+                  fy = granular.py[i] - Math.abs(fleckOff.y) * 0.5;
+                }
+                const fr = Math.hypot(fx, fz);
+                if (fr > 1.005) {
+                  const fPull = 1.005 / fr;
+                  fx *= fPull;
+                  fz *= fPull;
+                }
+              }
+              dummy.position.set(fx, fy, fz);
               const fScale = 0.0032 + sHash * 0.0036;
               dummy.scale.set(fScale, fScale * 0.85, fScale * 1.12);
               dummy.updateMatrix();

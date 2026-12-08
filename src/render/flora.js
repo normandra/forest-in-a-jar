@@ -158,6 +158,24 @@ function createFernFrondGeometry(length = 0.78, width = 0.24, archHeight = 0.36)
   return geo;
 }
 
+function createFallenLeafGeometry() {
+  const geo = new THREE.PlaneGeometry(0.052, 0.088, 4, 6);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const u = x / 0.026; // -1..1
+    const v = z / 0.044; // -1..1
+    const taper = Math.max(0.14, Math.cos(v * Math.PI * 0.45));
+    const nx = x * taper;
+    const cup = (u * u) * 0.0055 + Math.sin(v * Math.PI) * 0.0045 - (v * v) * 0.0065;
+    pos.setXYZ(i, nx, cup, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * Builds unified world-space botanical flora:
  * - 16 live physical moss sod-chunks (with root-wad base, velvet tufts, sporophytes, mushrooms, & bound 3D moss_01 fronds)
@@ -229,6 +247,17 @@ export function buildFlora(worldRoot, textures, hardscape) {
   const propItems = [];
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
+  const fallenLeafGeo = createFallenLeafGeometry();
+  const fallenLeafMats = [0x5a3a1e, 0x6e4724, 0x49311a, 0x7a522a].map(
+    (col) =>
+      new THREE.MeshStandardMaterial({
+        color: col,
+        roughness: 0.86,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+        envMapIntensity: 0.25,
+      })
+  );
 
   for (let ci = 0; ci < chunkSpecs.length; ci++) {
     const cs = chunkSpecs[ci];
@@ -298,6 +327,33 @@ export function buildFlora(worldRoot, textures, hardscape) {
       mCp.position.set(0.02, cs.r * 0.25 + 0.072, -0.02);
       mCp.castShadow = true;
       chunk.add(mSt, mCp);
+    }
+
+    // Curled dried fallen woodland leaves bound physically to live moss sod-chunks
+    if (ci % 2 === 0 || ci === 5 || ci === 11) {
+      const leafCount = ci % 4 === 0 ? 2 : 1;
+      for (let li = 0; li < leafCount; li++) {
+        const la = rng() * Math.PI * 2;
+        const lr = 0.02 + rng() * cs.r * 0.45;
+        const leaf = new THREE.Mesh(
+          fallenLeafGeo,
+          fallenLeafMats[(ci + li) % fallenLeafMats.length]
+        );
+        leaf.position.set(
+          Math.cos(la) * lr,
+          cs.r * (0.20 + rng() * 0.06),
+          Math.sin(la) * lr
+        );
+        leaf.rotation.set(
+          (rng() - 0.5) * 0.34,
+          rng() * Math.PI * 2,
+          (rng() - 0.5) * 0.34
+        );
+        leaf.scale.setScalar(0.65 + rng() * 0.45);
+        leaf.castShadow = true;
+        leaf.receiveShadow = true;
+        chunk.add(leaf);
+      }
     }
 
     const id = `moss_chunk_${ci}`;

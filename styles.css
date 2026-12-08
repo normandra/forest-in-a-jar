@@ -597,9 +597,9 @@ html, body, #app {
     top: auto;
     left: 10px;
     right: 10px;
-    bottom: 58px;
+    bottom: 62px;
     width: auto;
-    max-height: 44vh;
+    max-height: 42vh;
   }
   .hud-drawer.collapsed {
     transform: translateY(110%);
@@ -607,6 +607,21 @@ html, body, #app {
   .camera-bar {
     max-width: calc(100vw - 20px);
     left: 10px;
+    right: 10px;
     bottom: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 5px 8px;
+  }
+  .camera-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .camera-bar .cam-group,
+  .camera-bar .cam-btn,
+  .camera-bar .cam-divider {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }

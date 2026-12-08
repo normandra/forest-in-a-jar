@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.Fog(0x3c3530, 10.5, 28.5);
+  scene.fog = new THREE.Fog(0x3a3430, 9.2, 20.5);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -72,6 +72,24 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
     metalness: 0.04,
     envMapIntensity: 0.95,
   });
+  tableMat.customProgramCacheKey = () => 'table-far-soft-v1';
+  tableMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vTableWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vTableWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader =
+      'varying vec3 vTableWorldPos;\n' +
+      shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float farSoft = smoothstep(5.5, 16.5, length(vTableWorldPos.xz));
+        roughnessFactor = mix(roughnessFactor, 0.94, farSoft * 0.85);`
+      );
+  };
   const tableGeo = new THREE.CylinderGeometry(28.0, 28.0, 0.3, 64);
   tableGeo.setAttribute('uv2', tableGeo.attributes.uv.clone());
   const tableMesh = new THREE.Mesh(tableGeo, tableMat);
@@ -247,7 +265,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const bgDay = new THREE.Color(0x182220);
   const bgNight = new THREE.Color(0x0c1317);
-  const fogDayColor = new THREE.Color(0x3c3530);
+  const fogDayColor = new THREE.Color(0x3a3430);
   const fogNightColor = new THREE.Color(0x151312);
   const sunDayColor = new THREE.Color(0xfff1d6);
   const sunDuskColor = new THREE.Color(0xffb47a);
@@ -307,7 +325,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       if (nextBgTex) {
         scene.background = nextBgTex;
         if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.85, 0);
-        scene.backgroundBlurriness = 0.52;
+        scene.backgroundBlurriness = 0.62;
         scene.backgroundIntensity = 0.22;
       }
     },

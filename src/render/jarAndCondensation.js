@@ -287,6 +287,39 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   jarMesh.renderOrder = 2;
   group.add(jarMesh);
 
+  // Physical borosilicate glass wall-thickness TIR absorption band along outer jar silhouette
+  const thicknessMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    side: THREE.FrontSide,
+    vertexShader: `
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 N = normalize(vNormalV + vec3(1e-5));
+        vec3 V = normalize(vViewPos + vec3(1e-5));
+        float edge = 1.0 - clamp(abs(dot(N, V)), 0.0, 1.0);
+        float tir = smoothstep(0.64, 0.84, edge) * (1.0 - smoothstep(0.92, 0.995, edge));
+        vec3 glassAbsorb = vec3(0.05, 0.14, 0.11);
+        gl_FragColor = vec4(glassAbsorb, tir * 0.42);
+      }
+    `,
+  });
+  const thicknessMesh = new THREE.Mesh(jarGeo, thicknessMat);
+  thicknessMesh.renderOrder = 2;
+  group.add(thicknessMesh);
+
   // Borosilicate Schlick Fresnel Optical Rim + Crisp Studio Window Reflection Bands
   const fresnelMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -658,6 +691,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     const intactOrCracked = glassState !== 'shattered';
     if (!intactOrCracked || displayMode === 'hidden') {
       jarMesh.visible = false;
+      thicknessMesh.visible = false;
       fresnelMesh.visible = false;
       rimMesh.visible = false;
       innerLipMesh.visible = false;
@@ -668,6 +702,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       crackGroup.visible = false;
     } else if (displayMode === 'crystal') {
       jarMesh.visible = true;
+      thicknessMesh.visible = true;
       fresnelMesh.visible = true;
       rimMesh.visible = true;
       innerLipMesh.visible = true;
@@ -678,6 +713,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       crackGroup.visible = glassState === 'cracked';
     } else {
       jarMesh.visible = true;
+      thicknessMesh.visible = true;
       fresnelMesh.visible = true;
       rimMesh.visible = true;
       innerLipMesh.visible = true;

@@ -18,19 +18,20 @@
         "./src/sim/biogeochemistry.js": "./src/sim/biogeochemistry.js?v=6",
         "./src/sim/ecology.js": "./src/sim/ecology.js?v=11",
         "./src/sim/EcosystemEngine.js": "./src/sim/EcosystemEngine.js?v=7",
-        "./src/sim/JarPhysics.js": "./src/sim/JarPhysics.js?v=20",
+        "./src/sim/GranularWorld.js": "./src/sim/GranularWorld.js?v=25",
+        "./src/sim/JarPhysics.js": "./src/sim/JarPhysics.js?v=25",
         "./src/render/textures.js": "./src/render/textures.js?v=20",
         "./src/render/environment.js": "./src/render/environment.js?v=18",
-        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=20",
-        "./src/render/flora.js": "./src/render/flora.js?v=20",
-        "./src/render/microfauna.js": "./src/render/microfauna.js?v=10",
+        "./src/render/terrainAndHardscape.js": "./src/render/terrainAndHardscape.js?v=25",
+        "./src/render/flora.js": "./src/render/flora.js?v=25",
+        "./src/render/microfauna.js": "./src/render/microfauna.js?v=22",
         "./src/render/jarAndCondensation.js": "./src/render/jarAndCondensation.js?v=20",
-        "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=18",
-        "./src/render/PhotorealismLoader.js": "./src/render/PhotorealismLoader.js?v=20",
+        "./src/render/JarInteraction.js": "./src/render/JarInteraction.js?v=22",
+        "./src/render/PhotorealismLoader.js": "./src/render/PhotorealismLoader.js?v=22",
         "./src/render/PostEffects.js": "./src/render/PostEffects.js?v=13",
-        "./src/render/GlassFracture.js": "./src/render/GlassFracture.js?v=20",
+        "./src/render/GlassFracture.js": "./src/render/GlassFracture.js?v=22",
         "./src/render/SoundFX.js": "./src/render/SoundFX.js?v=18",
-        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=21",
+        "./src/render/SceneManager.js": "./src/render/SceneManager.js?v=25",
         "./src/ui/HUD.js": "./src/ui/HUD.js?v=18"
       }
     }
@@ -80,8 +81,9 @@
         <button class="cam-btn" data-glass="hidden">Cutaway</button>
       </div>
       <div class="cam-divider"></div>
-      <div class="cam-group" id="interact-buttons" title="Pointer Interaction Mode (Hold Shift in Orbit to Grab Jar)">
+      <div class="cam-group" id="interact-buttons" title="Pointer Mode (Shift-Drag = Grab, Alt-Click/Drag = Poke)">
         <button class="cam-btn active" data-interact="orbit">Orbit</button>
+        <button class="cam-btn" data-interact="poke" title="Click or drag anywhere to push dirt, rocks, moss &amp; plants">Poke / Push</button>
         <button class="cam-btn" data-interact="grab">Grab Jar</button>
         <button class="cam-btn" data-interact="drop">Drop Pebble</button>
       </div>
@@ -258,6 +260,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20"></script>
+  <script type="module" src="./src/main.js?v=25"></script>
 </body>
 </html>

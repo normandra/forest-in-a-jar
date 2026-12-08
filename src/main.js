@@ -124,10 +124,15 @@ try {
       get spilledCount() {
         return sceneManager.physics.spilledDirt.length + sceneManager.physics.spilledLeca.length;
       },
+      get grainCount() {
+        return sceneManager.physics.granular.getStats().activeCount;
+      },
       get shardCount() {
         return sceneManager.physics.glassShards.length;
       },
       tapJar: () => sceneManager.tapJarCenter(),
+      pokeAt: (x, y, z, vx = 0, vy = -2.0, vz = 0, radius = 0.28) =>
+        sceneManager.physics.pokeAt({ x, y, z }, { x: vx, y: vy, z: vz }, radius, 1.0),
       shakeJar: () => sceneManager.shakeJar(),
       flipAndPour: () => sceneManager.flipAndPourJar(),
       smashJar: () => sceneManager.smashJar(),

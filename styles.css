@@ -49,6 +49,10 @@ html, body, #app {
   cursor: crosshair;
 }
 
+#viewport canvas.mode-poke {
+  cursor: pointer;
+}
+
 .status-overlay {
   position: fixed;
   inset: 0;

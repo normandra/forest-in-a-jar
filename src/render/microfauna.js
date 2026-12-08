@@ -1,87 +1,40 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-
-function buildSpringtailGeometry() {
-  const parts = [];
-  // Segmented abdomen + thorax
-  const body = new THREE.CapsuleGeometry(0.0052, 0.014, 4, 6);
-  body.rotateX(Math.PI / 2);
-  parts.push(body);
-  // Head capsule
-  const head = new THREE.SphereGeometry(0.0044, 6, 5);
-  head.translate(0, 0.001, 0.011);
-  parts.push(head);
-  // Delicate V-antennae
-  for (const side of [-1, 1]) {
-    const ant = new THREE.CylinderGeometry(0.0007, 0.001, 0.009, 4);
-    ant.rotateX(Math.PI * 0.36);
-    ant.rotateY(side * 0.42);
-    ant.translate(side * 0.003, 0.003, 0.015);
-    parts.push(ant);
-  }
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-  return merged;
-}
-
-function buildIsopodGeometry() {
-  const parts = [];
-  // 5-ribbed segmented armored pillbug carapace
-  for (let s = 0; s < 5; s++) {
-    const t = (s - 2) / 2; // -1..1
-    const seg = new THREE.SphereGeometry(0.011, 8, 6);
-    const widthScale = 1.0 - Math.abs(t) * 0.28;
-    seg.scale(widthScale, 0.56, 0.48);
-    seg.translate(0, 0, t * 0.014);
-    parts.push(seg);
-  }
-  // Paired antennae at front (+Z)
-  for (const side of [-1, 1]) {
-    const ant = new THREE.CylinderGeometry(0.0009, 0.0014, 0.012, 4);
-    ant.rotateX(Math.PI * 0.42);
-    ant.rotateY(side * 0.48);
-    ant.translate(side * 0.005, 0.002, 0.022);
-    parts.push(ant);
-  }
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-  return merged;
-}
 
 /**
- * Renders terrain-conforming articulated instanced 3D microfauna:
- * - Springtails (Collembola): multi-part hexapods with antennae, wiggle & furcula hops
- * - Dwarf White Isopods (Trichorhina tomentosa): 5-segment armored carapace scuttling over litter
+ * Renders live world-space Springtails (Collembola) and Dwarf White Isopods (Trichorhina tomentosa)
+ * tracking live simulated soil & spilled moss height in GranularWorld.
  */
-export function buildMicrofauna(scene, mossSurfaceY) {
+export function buildMicrofauna(worldRoot, surfaceHeightFn) {
   const group = new THREE.Group();
-  scene.add(group);
+  worldRoot.add(group);
 
-  // 1. Springtails (up to 220 instances)
-  const maxSpringtails = 220;
-  const sprGeo = buildSpringtailGeometry();
+  const sprGeo = new THREE.CapsuleGeometry(0.0042, 0.011, 4, 6);
+  sprGeo.rotateX(Math.PI / 2);
   const sprMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f7ec,
-    roughness: 0.34,
-    metalness: 0.04,
-    emissive: 0x262c1e,
-    emissiveIntensity: 0.16,
+    color: 0xf4f7ea,
+    roughness: 0.38,
+    metalness: 0.05,
+    emissive: 0x3b4228,
+    emissiveIntensity: 0.25,
   });
+  const maxSpringtails = 220;
   const sprMesh = new THREE.InstancedMesh(sprGeo, sprMat, maxSpringtails);
+  sprMesh.frustumCulled = false;
   sprMesh.castShadow = false;
   group.add(sprMesh);
 
-  // 2. Dwarf White Isopods (up to 48 instances)
-  const maxIsopods = 48;
-  const isoGeo = buildIsopodGeometry();
+  const isoGeo = new THREE.SphereGeometry(0.012, 8, 6);
+  isoGeo.scale(0.62, 0.38, 1.35);
   const isoMat = new THREE.MeshStandardMaterial({
-    color: 0xe8e2d2,
-    roughness: 0.42,
+    color: 0xe6e0d2,
+    roughness: 0.45,
     metalness: 0.05,
     emissive: 0x1a1812,
     emissiveIntensity: 0.12,
   });
+  const maxIsopods = 40;
   const isoMesh = new THREE.InstancedMesh(isoGeo, isoMat, maxIsopods);
+  isoMesh.frustumCulled = false;
   isoMesh.castShadow = false;
   group.add(isoMesh);
 
@@ -89,17 +42,29 @@ export function buildMicrofauna(scene, mossSurfaceY) {
 
   return {
     group,
-    update(ecology, timeSec) {
+    update(ecology, timeSec, physState = null, granular = null) {
       const S = 10.0;
+      const basePos = physState?.jarPos || { x: 0, y: 0, z: 0 };
+      const isBroken = physState?.glassState === 'shattered';
+      const anchorX = isBroken ? (physState?.puddleCenter?.x || 0) : basePos.x;
+      const anchorZ = isBroken ? (physState?.puddleCenter?.z || 0) : basePos.z;
+      const spread = isBroken ? 1.55 : 1.0;
+
+      const sampleY = (wx, wz) => {
+        if (granular) {
+          return granular.sampleSurfaceY(wx, wz, isBroken ? 0.015 : surfaceHeightFn(wx - anchorX, wz - anchorZ));
+        }
+        return surfaceHeightFn(wx, wz);
+      };
 
       const sprList = ecology.springtails;
       const sprCount = Math.min(maxSpringtails, sprList.length);
       sprMesh.count = sprCount;
       for (let i = 0; i < sprCount; i++) {
         const a = sprList[i];
-        const wx = a.x * S;
-        const wz = a.z * S;
-        const wy = mossSurfaceY(wx, wz) + 0.008 + a.jumpHeight * S * 0.45;
+        const wx = anchorX + a.x * S * spread;
+        const wz = anchorZ + a.z * S * spread;
+        const wy = sampleY(wx, wz) + 0.008 + a.jumpHeight * S * 0.45;
         const wiggle = Math.sin(timeSec * 14 + a.phase) * 0.12;
         dummy.position.set(wx, wy, wz);
         dummy.rotation.set(a.jumpHeight > 0 ? -0.35 : 0, Math.PI * 0.5 - a.heading + wiggle, 0);
@@ -115,9 +80,9 @@ export function buildMicrofauna(scene, mossSurfaceY) {
       isoMesh.count = isoCount;
       for (let i = 0; i < isoCount; i++) {
         const iso = isoList[i];
-        const wx = iso.x * S;
-        const wz = iso.z * S;
-        const wy = mossSurfaceY(wx, wz) + 0.008;
+        const wx = anchorX + iso.x * S * spread;
+        const wz = anchorZ + iso.z * S * spread;
+        const wy = sampleY(wx, wz) + 0.008;
         const scuttle = Math.sin(timeSec * 10 + iso.phase) * 0.06;
         dummy.position.set(wx, wy, wz);
         dummy.rotation.set(0, Math.PI * 0.5 - iso.heading, scuttle);

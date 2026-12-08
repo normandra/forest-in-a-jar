@@ -153,4 +153,45 @@ function assertFinitePhysics(phys) {
   assert(phys.glassShards.length === 0 && phys.spilledDirt.length === 0, 'rebuildJar clears all glass shards and spilled debris');
 }
 
+// 7. Real granular tilt slump inside intact jar + direct Poke / Push excavation on grains & props
+{
+  const phys = new JarPhysics();
+  phys.registerProp({
+    id: 'test_rock',
+    kind: 'rock',
+    radius: 0.16,
+    mass: 0.6,
+    origLocalPos: { x: 0.0, y: 0.90, z: 0.0 },
+    origLocalQuat: { x: 0, y: 0, z: 0, w: 1 },
+  });
+  const baseComX = phys.granular.getStats().centerOfMassLocalX;
+
+  // Tilt sealed jar ~42 deg to test real soil bed slumping while intact
+  phys._grabActive = true;
+  phys._grabTiltRad = 0.72;
+  phys._grabTarget = { x: 0, y: 1.5, z: 0 };
+  for (let i = 0; i < 45; i++) {
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  const tiltedComX = phys.granular.getStats().centerOfMassLocalX;
+  assert(
+    Math.abs(tiltedComX - baseComX) > 0.02,
+    `Tilting intact jar visibly slumps granular soil inside (dComX=${(tiltedComX - baseComX).toFixed(4)})`
+  );
+
+  // Reset upright, then directly poke the top soil & rock
+  phys.rebuildJar();
+  const rock = phys.getProp('test_rock');
+  const rockStartY = rock.pos.y;
+  const pokedCount = phys.pokeAt({ x: 0.0, y: 0.88, z: 0.0 }, { x: 3.5, y: 1.2, z: 0.0 }, 0.35, 1.0);
+  for (let i = 0; i < 20; i++) {
+    phys.step(1 / 60, true);
+    assertFinitePhysics(phys);
+  }
+  const rockDisp = Math.hypot(rock.pos.x, rock.pos.z, rock.pos.y - rockStartY);
+  assert(pokedCount >= 10, `pokeAt directly affects live soil & props (hits=${pokedCount})`);
+  assert(rockDisp > 0.05, `pokeAt displaces live rock prop (disp=${rockDisp.toFixed(3)})`);
+}
+
 print('\nALL INTERACTIVE PHYSICS CHECKS PASSED!');

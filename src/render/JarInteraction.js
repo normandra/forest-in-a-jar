@@ -2,8 +2,9 @@ import * as THREE from 'three';
 
 /**
  * Interactive pointer/touch controller for the terrarium jar:
- * - 'orbit': Normal OrbitControls camera + tap cork to seal/open + tap glass to knock + Shift-drag to grab jar.
- * - 'grab': Direct pointer grab & drag on the jar body to tilt, lift, or shake it with Rapier3D springs.
+ * - 'orbit': Normal OrbitControls + tap cork to seal/open + tap glass to knock + Shift-drag to grab jar + Alt-drag to poke.
+ * - 'poke': Click or drag anywhere on dirt, LECA, moss, rocks, driftwood, plants, or glass shards to directly poke & push them.
+ * - 'grab': Direct pointer grab & drag on the jar body to tilt (with wheel), lift, throw, or shake it.
  * - 'drop': Click/tap to drop loose river pebbles, acorns, or bark chips through the jar neck.
  */
 export class JarInteraction {
@@ -21,9 +22,13 @@ export class JarInteraction {
     this._raycaster = new THREE.Raycaster();
     this._ndc = new THREE.Vector2();
     this._dragPlane = new THREE.Plane();
+    this._pokePlane = new THREE.Plane();
     this._planeHit = new THREE.Vector3();
+    this._pokePrevHit = new THREE.Vector3();
+    this._lastPokeMoveMs = 0;
     this._camDir = new THREE.Vector3();
     this._tmpNormal = new THREE.Vector3();
+    this._tmpVel = new THREE.Vector3();
 
     this._pointerDown = false;
     this._pointerId = null;
@@ -31,8 +36,9 @@ export class JarInteraction {
     this._downY = 0;
     this._downTime = 0;
     this._activeGrab = false;
+    this._activePoke = false;
 
-    // Subtle glass-tap ripple ring
+    // Subtle glass-tap & poke ripple ring
     const rippleGeo = new THREE.RingGeometry(0.03, 0.055, 28);
     this._rippleMat = new THREE.MeshBasicMaterial({
       color: 0xd8f8ff,
@@ -47,6 +53,20 @@ export class JarInteraction {
     this._rippleMesh.renderOrder = 9;
     this.scene.add(this._rippleMesh);
     this._rippleTimer = 0;
+
+    // Translucent tactile brush indicator in Poke / Push mode
+    const cursorGeo = new THREE.SphereGeometry(0.16, 16, 12);
+    this._pokeCursorMat = new THREE.MeshBasicMaterial({
+      color: 0x62f5a8,
+      transparent: true,
+      opacity: 0.22,
+      wireframe: true,
+      depthWrite: false,
+    });
+    this._pokeCursor = new THREE.Mesh(cursorGeo, this._pokeCursorMat);
+    this._pokeCursor.visible = false;
+    this._pokeCursor.renderOrder = 9;
+    this.scene.add(this._pokeCursor);
 
     this._onDown = this._handleDown.bind(this);
     this._onMove = this._handleMove.bind(this);
@@ -67,23 +87,28 @@ export class JarInteraction {
   }
 
   setMode(mode) {
-    if (mode !== 'orbit' && mode !== 'grab' && mode !== 'drop') return;
+    if (mode !== 'orbit' && mode !== 'grab' && mode !== 'drop' && mode !== 'poke') return;
     this.mode = mode;
     if (this._activeGrab) {
       this._activeGrab = false;
       this.physics.endGrab();
       this.controls.enabled = true;
     }
+    this._activePoke = false;
+    this.controls.enabled = true;
+    this._pokeCursor.visible = false;
     this._updateCursor();
   }
 
   _updateCursor() {
     const el = this.domElement;
-    el.classList.remove('mode-grab', 'mode-grabbing', 'mode-drop');
+    el.classList.remove('mode-grab', 'mode-grabbing', 'mode-drop', 'mode-poke');
     if (this.mode === 'grab') {
       el.classList.add(this._activeGrab ? 'mode-grabbing' : 'mode-grab');
     } else if (this.mode === 'drop') {
       el.classList.add('mode-drop');
+    } else if (this.mode === 'poke') {
+      el.classList.add('mode-poke');
     }
   }
 
@@ -120,6 +145,17 @@ export class JarInteraction {
     this._rippleTimer = 0.42;
   }
 
+  _raycastPlayable() {
+    this._raycaster.setFromCamera(this._ndc, this.camera);
+    const targets = this.callbacks.getPlayableTargets?.() || [];
+    if (targets.length === 0) return null;
+    const hits = this._raycaster.intersectObjects(targets, true);
+    for (const h of hits) {
+      if (h.object && h.object.visible) return h;
+    }
+    return null;
+  }
+
   _beginDragAt(hitPoint) {
     this._activeGrab = true;
     this.controls.enabled = false;
@@ -127,6 +163,30 @@ export class JarInteraction {
     this._dragPlane.setFromNormalAndCoplanarPoint(this._camDir.negate(), hitPoint);
     this.physics.beginGrab(hitPoint);
     this._updateCursor();
+  }
+
+  _beginPokeAt(hit) {
+    this._activePoke = true;
+    this.controls.enabled = false;
+    this.camera.getWorldDirection(this._camDir);
+    this._pokePlane.setFromNormalAndCoplanarPoint(this._camDir.clone().negate(), hit.point);
+    this._pokePrevHit.copy(hit.point);
+    this._lastPokeMoveMs = performance.now();
+
+    const worldNormal = new THREE.Vector3(0, 1, 0);
+    if (hit.face) {
+      worldNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).normalize();
+    }
+    // Push inward along raycast view direction + downward gravity dig
+    const pushDir = this._tmpVel
+      .copy(this._raycaster.ray.direction)
+      .multiplyScalar(2.6)
+      .add(new THREE.Vector3(0, -1.2, 0));
+
+    this._pokeCursor.position.copy(hit.point);
+    this._pokeCursor.visible = true;
+    this.spawnRipple(hit.point, worldNormal);
+    this.callbacks.onPoke?.(hit.point, pushDir, 0.28, 1.0);
   }
 
   _handleDown(e) {
@@ -139,6 +199,14 @@ export class JarInteraction {
     this._downY = e.clientY;
     this._downTime = performance.now();
 
+    if (this.mode === 'poke' || (this.mode === 'orbit' && e.altKey)) {
+      const hit = this._raycastPlayable();
+      if (hit) {
+        this._beginPokeAt(hit);
+      }
+      return;
+    }
+
     const wantGrab = this.mode === 'grab' || (this.mode === 'orbit' && e.shiftKey);
     if (!wantGrab) return;
 
@@ -147,7 +215,6 @@ export class JarInteraction {
     if (hits.length > 0) {
       this._beginDragAt(hits[0].point);
     } else if (this.mode === 'grab') {
-      // Allow generous screen-space grab near jar silhouette on touch/mobile
       const jarCenter = this.jarAssembly.position.clone().add(new THREE.Vector3(0, 1.3, 0));
       this.camera.getWorldDirection(this._camDir);
       this._dragPlane.setFromNormalAndCoplanarPoint(this._camDir.negate(), jarCenter);
@@ -160,11 +227,49 @@ export class JarInteraction {
   }
 
   _handleMove(e) {
-    if (!this._activeGrab || (this._pointerId !== null && e.pointerId !== this._pointerId)) return;
     if (!this._setNdc(e)) return;
-    this._raycaster.setFromCamera(this._ndc, this.camera);
-    if (this._raycaster.ray.intersectPlane(this._dragPlane, this._planeHit)) {
-      this.physics.moveGrab(this._planeHit);
+
+    if (this._activePoke && (this._pointerId === null || e.pointerId === this._pointerId)) {
+      this._raycaster.setFromCamera(this._ndc, this.camera);
+      const hitObj = this._raycastPlayable();
+      let curPt = null;
+      if (hitObj && hitObj.point.distanceTo(this._pokePrevHit) < 1.8) {
+        curPt = hitObj.point;
+      } else if (this._raycaster.ray.intersectPlane(this._pokePlane, this._planeHit)) {
+        curPt = this._planeHit;
+      }
+      if (curPt) {
+        const now = performance.now();
+        const dtS = Math.max(0.008, (now - this._lastPokeMoveMs) / 1000);
+        this._lastPokeMoveMs = now;
+        this._tmpVel.subVectors(curPt, this._pokePrevHit).divideScalar(dtS);
+        this._tmpVel.clampLength(0, 8.5);
+        this._pokePrevHit.copy(curPt);
+        this._pokeCursor.position.copy(curPt);
+        this._pokeCursor.visible = true;
+        this.callbacks.onPoke?.(curPt, this._tmpVel, 0.28, 0.85);
+      }
+      return;
+    }
+
+    if (this._activeGrab && (this._pointerId === null || e.pointerId === this._pointerId)) {
+      this._raycaster.setFromCamera(this._ndc, this.camera);
+      if (this._raycaster.ray.intersectPlane(this._dragPlane, this._planeHit)) {
+        this.physics.moveGrab(this._planeHit);
+      }
+      return;
+    }
+
+    if (this.mode === 'poke' && !this._pointerDown) {
+      const hit = this._raycastPlayable();
+      if (hit) {
+        this._pokeCursor.position.copy(hit.point);
+        this._pokeCursor.visible = true;
+      } else {
+        this._pokeCursor.visible = false;
+      }
+    } else if (this.mode !== 'poke') {
+      this._pokeCursor.visible = false;
     }
   }
 
@@ -173,16 +278,22 @@ export class JarInteraction {
     const distPx = Math.hypot(e.clientX - this._downX, e.clientY - this._downY);
     const elapsedMs = performance.now() - this._downTime;
     const wasGrabbing = this._activeGrab;
+    const wasPoking = this._activePoke;
 
     this._pointerDown = false;
     this._pointerId = null;
+
+    if (wasPoking) {
+      this._activePoke = false;
+      this.controls.enabled = true;
+      return;
+    }
 
     if (wasGrabbing) {
       this._activeGrab = false;
       this.physics.endGrab();
       this.controls.enabled = true;
       this._updateCursor();
-      // A quick tap while in Grab mode still taps glass!
       if (distPx > 8 || elapsedMs > 300) return;
     }
 
@@ -197,7 +308,7 @@ export class JarInteraction {
       return;
     }
 
-    // Raycast cork stopper & borosilicate jar glass on short click/tap
+    // Raycast cork stopper & borosilicate jar glass on short click/tap in Orbit mode
     this._raycaster.setFromCamera(this._ndc, this.camera);
     const targets = [this.jar.corkGroup];
     if (this.jar.jarMesh.visible) targets.push(this.jar.jarMesh);
@@ -234,7 +345,5 @@ export class JarInteraction {
     window.removeEventListener('pointermove', this._onMove);
     window.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('pointercancel', this._onUp);
-    this._rippleMesh.geometry.dispose();
-    this._rippleMat.dispose();
   }
 }

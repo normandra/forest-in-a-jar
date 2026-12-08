@@ -3,21 +3,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { terrainHeight } from './terrainAndHardscape.js';
 
-export const HDRI_PRESETS = {
-  nordic: {
-    label: 'Nordic Overcast (DS2)',
-    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/overcast_soil_puresky_1k.hdr',
-  },
-  studio: {
-    label: 'Dark Photo Studio',
-    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/brown_photostudio_02_1k.hdr',
-  },
-  rim: {
-    label: 'Gallery Rim Light',
-    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr',
-  },
-};
-
 const MODEL_IDS = {
   rocks: 'rock_moss_set_01',
   wood: 'dry_branches_medium_01',
@@ -27,19 +12,34 @@ const MODEL_IDS = {
 };
 
 const TEXTURE_SETS = {
-  forestGround: {
-    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_diff_1k.jpg',
-    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_nor_gl_1k.jpg',
-    arm: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_arm_1k.jpg',
-  },
   woodTable: {
     diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table_001/wood_table_001_diff_1k.jpg',
     nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table_001/wood_table_001_nor_gl_1k.jpg',
     arm: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table_001/wood_table_001_arm_1k.jpg',
   },
+  forestGround: {
+    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_diff_1k.jpg',
+    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_nor_gl_1k.jpg',
+    arm: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_01/forrest_ground_01_arm_1k.jpg',
+  },
 };
 
-function createRng(seed = 2026) {
+export const HDRI_PRESETS = {
+  nordic: {
+    label: 'Nordic Overcast (DS2)',
+    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr',
+  },
+  studio: {
+    label: 'Warm Studio Softbox',
+    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_08_1k.hdr',
+  },
+  forest: {
+    label: 'Misty Conifer Glade',
+    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr',
+  },
+};
+
+function createRng(seed = 9103) {
   let s = seed >>> 0;
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0;
@@ -47,10 +47,6 @@ function createRng(seed = 2026) {
   };
 }
 
-/**
- * Normalizes a scanned node so its bounding bottom-center rests at local (0,0,0)
- * and its largest extent equals targetMaxDim.
- */
 function buildNormalizedNode(node, targetMaxDim, collectedMats = null) {
   const clone = node.clone(true);
   clone.position.set(0, 0, 0);
@@ -98,16 +94,11 @@ function buildNormalizedNode(node, targetMaxDim, collectedMats = null) {
   return wrapper;
 }
 
-/**
- * Guarantees a placed scan never clips through the borosilicate jar wall (r=1.08) or shoulder.
- */
 function clampInsideJar(obj, maxR = 0.90, maxY = 2.02) {
   obj.updateMatrixWorld(true);
-  // Measure bounding corners in obj.parent (hardscape / flora local) space
   const box = new THREE.Box3().setFromObject(obj);
   const pMin = box.min;
   const pMax = box.max;
-  // Because obj.parent is inside jarAssembly, temporarily convert back if jarAssembly moved
   const corners = [
     [pMin.x, pMin.y, pMin.z],
     [pMax.x, pMin.y, pMin.z],
@@ -155,13 +146,14 @@ function collectMeshNodes(gltfScene, nameFilter = null) {
 }
 
 export class PhotorealismLoader {
-  constructor({ renderer, scene, jarAssembly, env, hardscape, flora, isMobile = false }) {
+  constructor({ renderer, scene, env, hardscape, flora, physics, onRegisterProp = null, isMobile = false }) {
     this.renderer = renderer;
     this.scene = scene;
-    this.jarAssembly = jarAssembly;
     this.env = env;
     this.hardscape = hardscape;
     this.flora = flora;
+    this.physics = physics;
+    this.onRegisterProp = onRegisterProp;
     this.isMobile = isMobile;
 
     this.gltfLoader = new GLTFLoader();
@@ -279,17 +271,18 @@ export class PhotorealismLoader {
 
     if (floorRes.status === 'fulfilled') {
       const [diff, nor, arm] = floorRes.value;
-      const mat = this.hardscape.floorMat;
-      mat.color.setHex(0x4a3829);
-      mat.map = diff;
-      mat.normalMap = nor;
-      mat.normalScale.set(1.25, 1.25);
-      mat.aoMap = arm;
-      mat.aoMapIntensity = 0.85;
-      mat.roughnessMap = arm;
-      mat.metalness = 0.0;
-      mat.envMapIntensity = 0.55;
-      mat.needsUpdate = true;
+      const mat = this.hardscape.humusMat || this.hardscape.floorMat;
+      if (mat) {
+        mat.map = diff;
+        mat.normalMap = nor;
+        mat.normalScale.set(1.35, 1.35);
+        mat.aoMap = arm;
+        mat.aoMapIntensity = 0.85;
+        mat.roughnessMap = arm;
+        mat.metalness = 0.0;
+        mat.envMapIntensity = 0.42;
+        mat.needsUpdate = true;
+      }
     } else {
       ok = false;
       this.status.failed.push('tex:forrest_ground_01');
@@ -299,10 +292,6 @@ export class PhotorealismLoader {
 
   async loadPhotogrammetryModels(onStep = null) {
     const rng = createRng(9124);
-    const prevPos = this.jarAssembly.position.clone();
-    const prevQuat = this.jarAssembly.quaternion.clone();
-
-    // Load all 5 glTF scans in parallel; apply each immediately as it finishes
     const loaders = [
       this._loadRocks(rng).then((ok) => {
         if (ok) this.status.loadedModels++;
@@ -330,10 +319,6 @@ export class PhotorealismLoader {
         onStep?.();
       }),
     ];
-
-    // Keep jar local alignment predictable during initial bounds checks
-    void prevPos;
-    void prevQuat;
     await Promise.allSettled(loaders);
   }
 
@@ -378,32 +363,25 @@ export class PhotorealismLoader {
         const src = meshes[i % meshes.length];
         const targetDim = Math.max(rs.rx, rs.rz) * 1.95;
         const rock = buildNormalizedNode(src, targetDim, mats);
-        rock.position.set(rs.x, terrainHeight(rs.x, rs.z) - 0.035, rs.z);
+        rock.position.set(rs.x, terrainHeight(rs.x, rs.z) - 0.025, rs.z);
         rock.rotation.y = rs.ryRot + rng() * 0.4;
         rockGroup.add(rock);
         clampInsideJar(rock, 0.94, 1.55);
+
+        this.onRegisterProp?.({
+          id: `photo_rock_${i}`,
+          kind: 'rock',
+          obj: rock,
+          radius: Math.max(rs.rx, rs.rz) * 0.85,
+          mass: 0.78,
+          origLocalPos: rock.position.clone(),
+          origLocalQuat: rock.quaternion.clone(),
+        });
       }
       this._registerWetMats(mats);
       this.hardscape.group.add(rockGroup);
       if (this.hardscape.proceduralRocks) this.hardscape.proceduralRocks.visible = false;
-      if (this.hardscape.detachableHardscape) {
-        this.hardscape.detachableHardscape = this.hardscape.detachableHardscape.filter(
-          (d) => !d.id.startsWith('proc_rock_')
-        );
-        for (let i = 0; i < rockGroup.children.length; i++) {
-          const rObj = rockGroup.children[i];
-          const rs = specs[i];
-          this.hardscape.detachableHardscape.push({
-            id: `photo_rock_${i}`,
-            obj: rObj,
-            parent: rockGroup,
-            origPos: rObj.position.clone(),
-            origQuat: rObj.quaternion.clone(),
-            radius: Math.max(rs?.rx || 0.16, rs?.rz || 0.16) * 0.9,
-            mass: 0.78,
-          });
-        }
-      }
+      this.physics?.unregisterPropsByPrefix('proc_rock_');
       return true;
     } catch (_err) {
       return false;
@@ -418,50 +396,54 @@ export class PhotorealismLoader {
 
       const woodGroup = new THREE.Group();
       const mats = [];
-      // Primary sculptural driftwood trunk arching upward toward upper canopy
       const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.38, mats);
-      mainBranch.position.set(-0.32, terrainHeight(-0.32, -0.22) - 0.04, -0.22);
+      mainBranch.position.set(-0.32, terrainHeight(-0.32, -0.22) - 0.02, -0.22);
       mainBranch.rotation.set(0.48, 0.68, -0.62);
       woodGroup.add(mainBranch);
       clampInsideJar(mainBranch, 0.88, 1.92);
 
-      let sideTwig = null;
+      this.onRegisterProp?.({
+        id: 'photo_wood_main',
+        kind: 'wood',
+        obj: mainBranch,
+        radius: 0.14,
+        mass: 0.45,
+        spheres: [
+          { ox: 0.0, oy: 0.12, oz: 0.0, r: 0.13 },
+          { ox: 0.0, oy: 0.42, oz: 0.0, r: 0.11 },
+          { ox: 0.0, oy: 0.72, oz: 0.0, r: 0.08 },
+        ],
+        origLocalPos: mainBranch.position.clone(),
+        origLocalQuat: mainBranch.quaternion.clone(),
+      });
+      this.flora.attachVinesToWood(mainBranch);
+
       if (meshes.length > 1) {
-        sideTwig = buildNormalizedNode(meshes[0], 0.82, mats);
+        const sideTwig = buildNormalizedNode(meshes[0], 0.82, mats);
         sideTwig.position.set(-0.12, terrainHeight(-0.12, -0.05) + 0.08, -0.05);
         sideTwig.rotation.set(-0.36, -0.82, 0.48);
         woodGroup.add(sideTwig);
         clampInsideJar(sideTwig, 0.86, 1.82);
+
+        this.onRegisterProp?.({
+          id: 'photo_wood_twig',
+          kind: 'wood',
+          obj: sideTwig,
+          radius: 0.10,
+          mass: 0.25,
+          spheres: [
+            { ox: 0.0, oy: 0.10, oz: 0.0, r: 0.09 },
+            { ox: 0.0, oy: 0.35, oz: 0.0, r: 0.07 },
+          ],
+          origLocalPos: sideTwig.position.clone(),
+          origLocalQuat: sideTwig.quaternion.clone(),
+        });
       }
 
       this._registerWetMats(mats);
       this.hardscape.group.add(woodGroup);
       if (this.hardscape.proceduralWood) this.hardscape.proceduralWood.visible = false;
-      if (this.hardscape.detachableHardscape) {
-        this.hardscape.detachableHardscape = this.hardscape.detachableHardscape.filter(
-          (d) => d.id !== 'proc_wood'
-        );
-        this.hardscape.detachableHardscape.push({
-          id: 'photo_wood_main',
-          obj: mainBranch,
-          parent: woodGroup,
-          origPos: mainBranch.position.clone(),
-          origQuat: mainBranch.quaternion.clone(),
-          radius: 0.12,
-          mass: 0.45,
-        });
-        if (sideTwig) {
-          this.hardscape.detachableHardscape.push({
-            id: 'photo_wood_twig',
-            obj: sideTwig,
-            parent: woodGroup,
-            origPos: sideTwig.position.clone(),
-            origQuat: sideTwig.quaternion.clone(),
-            radius: 0.09,
-            mass: 0.25,
-          });
-        }
-      }
+      this.physics?.unregisterPropsByPrefix('proc_wood');
       return true;
     } catch (_err) {
       return false;
@@ -474,18 +456,12 @@ export class PhotorealismLoader {
       const meshes = collectMeshNodes(gltf.scene).slice(0, 4);
       if (meshes.length === 0) return false;
 
-      const instancedMoss = [];
+      const chunks = this.flora.mossChunks;
       const mats = [];
+      const mossBindings = [];
       const totalTufts = this.isMobile ? 280 : 760;
       const perVariant = Math.floor(totalTufts / meshes.length);
       const dummy = new THREE.Object3D();
-
-      const mossZones = [
-        { cx: -0.34, cz: -0.22, rad: 0.44 },
-        { cx: -0.18, cz: 0.34, rad: 0.35 },
-        { cx: 0.36, cz: 0.16, rad: 0.33 },
-        { cx: 0.06, cz: -0.44, rad: 0.30 },
-      ];
 
       for (let v = 0; v < meshes.length; v++) {
         const src = meshes[v];
@@ -510,31 +486,32 @@ export class PhotorealismLoader {
         const inst = new THREE.InstancedMesh(geom, mat, perVariant);
         inst.castShadow = false;
         inst.receiveShadow = true;
+        const items = [];
 
         for (let i = 0; i < perVariant; i++) {
-          const zSpec = mossZones[Math.floor(rng() * mossZones.length)];
+          const chunkIdx = Math.floor(rng() * chunks.length);
+          const ch = chunks[chunkIdx];
           const ang = rng() * Math.PI * 2;
-          const rOff = Math.sqrt(rng()) * zSpec.rad;
-          let mx = zSpec.cx + Math.cos(ang) * rOff;
-          let mz = zSpec.cz + Math.sin(ang) * rOff;
-          const rr = Math.hypot(mx, mz);
-          if (rr > 0.86) {
-            mx *= 0.86 / rr;
-            mz *= 0.86 / rr;
-          }
-          const my = this.flora.mossSurfaceY(mx, mz) - 0.006;
-          dummy.position.set(mx, my, mz);
+          const rOff = Math.sqrt(rng()) * (ch.r * 1.15);
+          const lx = Math.cos(ang) * rOff;
+          const lz = Math.sin(ang) * rOff;
+          const ly = Math.max(0.005, (1 - rOff / (ch.r * 1.25)) * ch.r * 0.34);
+
+          dummy.position.set(lx, ly, lz);
           dummy.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.35);
           const s = 0.85 + rng() * 0.90;
           dummy.scale.set(s, s * (0.85 + rng() * 0.4), s);
           dummy.updateMatrix();
-          inst.setMatrixAt(i, dummy.matrix);
+
+          const localMat = dummy.matrix.clone();
+          items.push({ chunkIdx, localMat });
+          inst.setMatrixAt(i, localMat);
         }
         inst.instanceMatrix.needsUpdate = true;
-        instancedMoss.push(inst);
+        mossBindings.push({ inst, items });
       }
 
-      this.flora.registerPhotogrammetryFlora({ mossMeshes: instancedMoss, materials: mats });
+      this.flora.registerPhotogrammetryFlora({ mossBindings, materials: mats });
       return true;
     } catch (_err) {
       return false;
@@ -563,17 +540,28 @@ export class PhotorealismLoader {
         const src = meshes[i % meshes.length];
         const fernObj = buildNormalizedNode(src, pl.dim, mats);
         const root = new THREE.Group();
-        root.position.set(pl.x, this.flora.mossSurfaceY(pl.x, pl.z) - 0.015, pl.z);
+        root.position.set(pl.x, terrainHeight(pl.x, pl.z) + 0.02, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.tilt;
         pivot.add(fernObj);
         root.add(pivot);
         clampInsideJar(root, 0.90, 2.00);
-        ferns.push({ id: `fern_${i}`, root, pivot, baseTilt: pl.tilt, yaw: pl.yaw, phase: i * 1.9 });
+        ferns.push({ id: `photo_fern_${i}`, root, pivot, baseTilt: pl.tilt, yaw: pl.yaw, phase: i * 1.9 });
+
+        this.onRegisterProp?.({
+          id: `photo_fern_${i}`,
+          kind: 'fern',
+          obj: root,
+          radius: 0.14,
+          mass: 0.25,
+          origLocalPos: root.position.clone(),
+          origLocalQuat: root.quaternion.clone(),
+        });
       }
 
       this.flora.registerPhotogrammetryFlora({ ferns, materials: mats });
+      this.physics?.unregisterPropsByPrefix('proc_fern_');
       return true;
     } catch (_err) {
       return false;
@@ -599,26 +587,34 @@ export class PhotorealismLoader {
         const src = meshes[i % meshes.length];
         const plantObj = buildNormalizedNode(src, pl.dim, mats);
         const root = new THREE.Group();
-        root.position.set(pl.x, this.flora.mossSurfaceY(pl.x, pl.z) - 0.015, pl.z);
+        root.position.set(pl.x, terrainHeight(pl.x, pl.z) + 0.02, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.pitch;
         pivot.add(plantObj);
         root.add(pivot);
         clampInsideJar(root, 0.86, 1.75);
-        calathea.push({ id: `calathea_${i}`, root, pivot, basePitch: pl.pitch, yaw: pl.yaw, phase: i * 2.3 });
+        calathea.push({ id: `photo_calathea_${i}`, root, pivot, basePitch: pl.pitch, yaw: pl.yaw, phase: i * 2.3 });
+
+        this.onRegisterProp?.({
+          id: `photo_calathea_${i}`,
+          kind: 'calathea',
+          obj: root,
+          radius: 0.12,
+          mass: 0.22,
+          origLocalPos: root.position.clone(),
+          origLocalQuat: root.quaternion.clone(),
+        });
       }
 
       this.flora.registerPhotogrammetryFlora({ calathea, materials: mats });
+      this.physics?.unregisterPropsByPrefix('proc_fit_');
       return true;
     } catch (_err) {
       return false;
     }
   }
 
-  /**
-   * Modulates real photogrammetry surface roughness dynamically with terrarium humidity & wetness.
-   */
   updateWetness(simState) {
     if (this._wetMats.length === 0) return;
     const hum = Math.min(1, Math.max(0, (simState.relativeHumidityPct - 45) / 55));

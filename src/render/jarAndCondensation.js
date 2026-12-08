@@ -38,7 +38,7 @@ function jarRadiusAtY(y) {
 class CondensationSimulator {
   constructor(isMobile = false) {
     this.isMobile = isMobile;
-    this.maxDrops = isMobile ? 340 : 680;
+    this.maxDrops = isMobile ? 360 : 960;
     this.fogW = 192;
     this.fogH = 96;
     this.fog = new Float32Array(this.fogW * this.fogH);
@@ -55,22 +55,32 @@ class CondensationSimulator {
     this.mistTexture.wrapT = THREE.ClampToEdgeWrapping;
     this.mistTexture.colorSpace = THREE.SRGBColorSpace;
 
-    // Seed initial droplets clustered in 3 humid condensation patches (keeping viewing corridor clear)
+    // Seed initial droplets with humid lower sweat-band micro-beads & upper clustered patches
     this.droplets = [];
-    const initCount = Math.round(this.maxDrops * 0.65);
+    const initCount = Math.round(this.maxDrops * 0.68);
     const patchCenters = [0.14, 0.58, 0.86];
     for (let i = 0; i < initCount; i++) {
+      const isSweatBand = i % 9 < 4;
       let u = Math.random();
-      if (Math.random() < 0.65) {
-        const c = patchCenters[i % patchCenters.length];
-        u = (c + (Math.random() + Math.random() - 1.0) * 0.11 + 1.0) % 1.0;
+      if (isSweatBand) {
+        this.droplets.push({
+          u,
+          y: 0.92 + Math.random() * 0.78,
+          r: 0.0020 + Math.random() * 0.0065,
+          vy: 0,
+        });
+      } else {
+        if (Math.random() < 0.68) {
+          const c = patchCenters[i % patchCenters.length];
+          u = (c + (Math.random() + Math.random() - 1.0) * 0.11 + 1.0) % 1.0;
+        }
+        this.droplets.push({
+          u,
+          y: 0.96 + Math.random() * 1.46,
+          r: 0.0022 + Math.random() * 0.0085,
+          vy: 0,
+        });
       }
-      this.droplets.push({
-        u,
-        y: 0.96 + Math.random() * 1.46,
-        r: 0.0020 + Math.random() * 0.0090,
-        vy: 0,
-      });
     }
 
     this._renderAccum = 0;
@@ -221,8 +231,8 @@ class CondensationSimulator {
       data[p] = 228;
       data[p + 1] = 242;
       data[p + 2] = 238;
-      // Ultra-delicate translucent mist veil (max alpha ~0.11 so glass stays crystal-clear like real photos)
-      data[p + 3] = Math.round(f * 28);
+      // Whisper-subtle translucent mist veil (max alpha ~0.055 so close-ups show sharp droplets, not haze smears)
+      data[p + 3] = Math.round(f * 14);
     }
     this.mistCtx.putImageData(this.mistImg, 0, 0);
     this.mistTexture.needsUpdate = true;
@@ -495,8 +505,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         // Delicate outer water-bead Fresnel + internal lens refraction contrast
         float fresnel = pow(max(0.0001, 1.0 - ndv), 2.8) * 0.34;
-        float upperDark = smoothstep(0.10, 0.72, N.y) * 0.38;
-        float lowerCaustic = smoothstep(-0.08, -0.78, N.y) * 0.72;
+        float upperDark = smoothstep(0.08, 0.68, N.y) * 0.44;
+        float lowerCaustic = smoothstep(-0.06, -0.74, N.y) * 0.80;
         vec3 H = normalize(L + V);
         float spec = pow(max(0.0001, dot(N, H)), 180.0) * 1.9;
         vec3 baseTint = mix(vec3(0.06, 0.11, 0.10), vec3(0.84, 0.95, 0.96), clamp(fresnel + lowerCaustic * 0.75, 0.0, 1.0));

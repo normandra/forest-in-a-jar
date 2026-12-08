@@ -471,7 +471,7 @@ export class PhotorealismLoader {
       const chunks = this.flora.mossChunks;
       const mats = [];
       const mossBindings = [];
-      const totalTufts = this.isMobile ? 500 : 1400;
+      const totalTufts = this.isMobile ? 520 : 1850;
       const perVariant = Math.floor(totalTufts / meshes.length);
       const dummy = new THREE.Object3D();
       const cTmp = new THREE.Color();

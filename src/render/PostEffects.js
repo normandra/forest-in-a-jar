@@ -26,14 +26,16 @@ const PhotoFinishShader = {
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
       vec3 col = tex.rgb;
-      // Subtle gentle S-curve film contrast
-      col = mix(col, smoothstep(0.0, 1.0, col), 0.14);
+      // Gentle S-curve film contrast + subtle warm-highlight / cool-shadow color split
+      col = mix(col, smoothstep(0.0, 1.0, col), 0.16);
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col += vec3(0.008, 0.004, -0.006) * smoothstep(0.45, 0.95, luma);
       // Soft radial optical lens vignette
       vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * 0.36;
-      col *= clamp(vig, 0.78, 1.0);
-      // Subtle fine CMOS micro-grain (0.55%)
-      float g = (filmNoise(vUv * 1280.0) - 0.5) * 0.011;
+      float vig = 1.0 - dot(d, d) * 0.30;
+      col *= clamp(vig, 0.82, 1.0);
+      // Subtle fine CMOS micro-grain
+      float g = (filmNoise(vUv * 1280.0) - 0.5) * 0.009;
       gl_FragColor = vec4(clamp(col + g, 0.0, 1.0), tex.a);
     }
   `,

@@ -693,15 +693,17 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           }
         } else if (k === GRAIN_PEBBLE && cP < capPebble) {
           if (sk === 1) {
-            dummy.scale.set(r * 1.12, r * 0.34, r * 0.78);
-            cTmp.setHSL(0.07 + hue * 0.03, 0.38, 0.036 + hue * 0.032);
+            // Damp cedar & orchid bark chips
+            dummy.scale.set(r * 0.92, r * 0.36, r * 0.68);
+            cTmp.setHSL(0.052 + hue * 0.022, 0.50, 0.018 + hue * 0.018);
           } else if (sk === 2) {
-            dummy.scale.set(r * 0.62, r * 0.88, r * 0.62);
-            cTmp.setHSL(0.08 + hue * 0.02, 0.44, 0.050 + hue * 0.032);
+            // Russet woodland litter / chestnut acorn bits
+            dummy.scale.set(r * 0.68, r * 0.72, r * 0.62);
+            cTmp.setHSL(0.062 + hue * 0.020, 0.54, 0.032 + hue * 0.022);
           } else {
             // Subtle crushed dark slate & river gravel
-            dummy.scale.set(r * 0.56, r * 0.40, r * 0.50);
-            cTmp.setHSL(0.08 + hue * 0.06, 0.08 + hue * 0.06, 0.028 + hue * 0.036);
+            dummy.scale.set(r * 0.58, r * 0.42, r * 0.52);
+            cTmp.setHSL(0.08 + hue * 0.05, 0.08 + hue * 0.05, 0.020 + hue * 0.024);
           }
           dummy.updateMatrix();
           pebbleInst.setMatrixAt(cP, dummy.matrix);

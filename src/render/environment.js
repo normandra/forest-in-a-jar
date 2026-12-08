@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.FogExp2(0x2a1f18, 0.052);
+  scene.fog = new THREE.FogExp2(0x281e17, 0.062);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -301,8 +301,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
       if (nextBgTex) {
         scene.background = nextBgTex;
         if (scene.backgroundRotation) scene.backgroundRotation.set(0, -1.05, 0);
-        scene.backgroundBlurriness = 0.24;
-        scene.backgroundIntensity = 0.28;
+        scene.backgroundBlurriness = 0.38;
+        scene.backgroundIntensity = 0.30;
       }
     },
     update(simState, dtReal) {

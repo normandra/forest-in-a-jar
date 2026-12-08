@@ -36,7 +36,7 @@ function buildDanglingRootsMesh(rootMat, count = 5, maxDepth = 0.20, spread = 0.
       const t = s / 4;
       const a = ang + Math.sin(t * 4.0 + i) * 0.35;
       const r = radialReach * t;
-      pts.push(new THREE.Vector3(Math.cos(a) * r, -depth * t - 0.025, Math.sin(a) * r));
+      pts.push(new THREE.Vector3(Math.cos(a) * r, -depth * t - 0.055, Math.sin(a) * r));
     }
     const rGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.0032 * (0.75 + rng() * 0.4), 5, false);
     const mesh = new THREE.Mesh(rGeo, rootMat);

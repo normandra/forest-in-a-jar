@@ -341,13 +341,13 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const rimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(0.695, 0.024, 14, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0xdff5ec,
+      color: 0xeaf6f2,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.26,
       depthWrite: false,
       roughness: 0.04,
       clearcoat: 1.0,
-      envMapIntensity: 2.2,
+      envMapIntensity: 1.5,
     })
   );
   rimMesh.rotation.x = Math.PI / 2;
@@ -374,11 +374,11 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const basePuckMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(1.08, 1.04, 0.068, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0xbde0d4,
+      color: 0x8ccab4,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.30,
       depthWrite: false,
-      roughness: 0.05,
+      roughness: 0.03,
       metalness: 0.04,
       clearcoat: 1.0,
       envMapIntensity: 1.4,
@@ -391,9 +391,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const baseRimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(1.07, 0.018, 10, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0xd4efe6,
+      color: 0xc2e8da,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.36,
       depthWrite: false,
       roughness: 0.04,
       clearcoat: 1.0,

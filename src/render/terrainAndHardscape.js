@@ -137,6 +137,18 @@ function createClusteredGranuleGeo(subSpecs, wSegs = 5, hSegs = 4, deformAmp = 0
   return merged;
 }
 
+function createRootHairGeo() {
+  const pts = [
+    new THREE.Vector3(-0.36, -0.60, 0.05),
+    new THREE.Vector3(0.28, -0.22, -0.07),
+    new THREE.Vector3(-0.22, 0.22, 0.08),
+    new THREE.Vector3(0.34, 0.56, -0.05),
+  ];
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.015, 4, false);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * Builds world-space live granular InstancedMeshes (LECA, charcoal, humus, pebbles/litter,
  * falling water drops, damp wood stains) driven 100% by GranularWorld, plus fallback procedural
@@ -154,6 +166,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const capHumus = Math.ceil(maxTotal * 0.56);
   const capPebble = 260;
   const capFleck = isMobile ? 700 : 2800;
+  const capRoot = isMobile ? 14 : 34;
 
   // 1. Live Individual LECA Expanded Clay Drainage Pebbles (porous ceramic micro-pitting)
   const lecaGeo = createSmoothClodGeo(1, 10, 7, 0.10, 2.1);
@@ -211,14 +224,38 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   lecaInst.frustumCulled = false;
   group.add(lecaInst);
 
-  // 2. Live Individual Fractured Activated Charcoal Chips (deep jet-black carbon sheen)
+  // 2. Live Individual Fractured Activated Charcoal Chips (matte striated wood-charcoal carbon)
   const charGeo = createSmoothClodGeo(1, 7, 5, 0.34, 5.4);
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.68,
-    metalness: 0.06,
-    envMapIntensity: 0.08,
+    roughness: 0.90,
+    metalness: 0.0,
+    envMapIntensity: 0.03,
   });
+  charMat.customProgramCacheKey = () => 'char-woodgrain-v1';
+  charMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vCharWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec4 cWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        #else
+          vec4 cWp = modelMatrix * vec4(transformed, 1.0);
+        #endif
+        vCharWorldPos = cWp.xyz;`
+      );
+    shader.fragmentShader =
+      'varying vec3 vCharWorldPos;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float cg1 = 0.5 + 0.5 * sin(vCharWorldPos.x * 130.0 + sin(vCharWorldPos.z * 48.0) * 2.2 + vCharWorldPos.y * 24.0);
+        float cg2 = 0.5 + 0.5 * sin(vCharWorldPos.z * 95.0 - vCharWorldPos.y * 35.0);
+        diffuseColor.rgb *= (0.52 + 0.55 * cg1 + 0.20 * cg2);`
+      );
+  };
   const charInst = new THREE.InstancedMesh(charGeo, charMat, capChar);
   charInst.castShadow = true;
   charInst.receiveShadow = true;
@@ -342,6 +379,21 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   pebbleInst.receiveShadow = true;
   pebbleInst.frustumCulled = false;
   group.add(pebbleInst);
+
+  // 4B. Fine Hairline Soil-Wall Roots bound 1:1 to perimeter live humus grains
+  const rootHairGeo = createRootHairGeo();
+  const rootHairMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.85,
+    metalness: 0.0,
+    envMapIntensity: 0.25,
+  });
+  const rootHairInst = new THREE.InstancedMesh(rootHairGeo, rootHairMat, capRoot);
+  rootHairInst.castShadow = false;
+  rootHairInst.receiveShadow = true;
+  rootHairInst.frustumCulled = false;
+  rootHairInst.count = 0;
+  group.add(rootHairInst);
 
   // 5. Real Falling Perched Water Beads & Subtle Damp Wood Stains
   const waterGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -531,6 +583,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       let cH = 0;
       let cP = 0;
       let cF = 0;
+      let cR = 0;
 
       for (let i = 0; i < granular.maxGrains; i++) {
         if (!granular.active[i]) continue;
@@ -554,7 +607,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           dummy.scale.set(r * 1.24, r * 0.78, r * 1.12);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
-          cTmp.setHSL(0.60, 0.04, 0.0025 + hue * 0.0055);
+          cTmp.setHSL(0.60, 0.03, 0.0018 + hue * 0.0034);
           charInst.setColorAt(cC, cTmp);
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {
@@ -563,18 +616,39 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
             : 0.92;
           if (sk === 2) {
             dummy.scale.set(r * 1.38, r * 1.12, r * 1.32);
-            cTmp.setHSL(0.060 + hue * 0.02, 0.54, (0.018 + hue * 0.016) * wetDark * depthFactor);
+            cTmp.setHSL(0.060 + hue * 0.02, 0.56, (0.024 + hue * 0.018) * wetDark * depthFactor);
           } else if (sk === 1) {
             dummy.scale.set(r * 1.48, r * 0.98, r * 1.36);
-            cTmp.setHSL(0.052 + hue * 0.02, 0.62, (0.020 + hue * 0.016) * wetDark * depthFactor);
+            cTmp.setHSL(0.052 + hue * 0.02, 0.68, (0.020 + hue * 0.016) * wetDark * depthFactor);
           } else {
             dummy.scale.set(r * 1.44, r * 1.24, r * 1.40);
-            cTmp.setHSL(0.048 + hue * 0.020, 0.64 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor);
+            cTmp.setHSL(0.048 + hue * 0.020, 0.68 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor);
           }
           dummy.updateMatrix();
           humusInst.setMatrixAt(cH, dummy.matrix);
           humusInst.setColorAt(cH, cTmp);
           cH++;
+
+          if (cR < capRoot && (i % 19 === 0)) {
+            const rXZ = Math.hypot(granular.px[i], granular.pz[i]);
+            if ((granular.insideJar[i] && rXZ > 0.88 && granular.py[i] > 0.36 && granular.py[i] < 0.78) || !granular.insideJar[i]) {
+              const clampPull = granular.insideJar[i] && rXZ > 0.995 ? 0.995 / rXZ : 1.0;
+              dummy.position.set(granular.px[i] * clampPull, granular.py[i], granular.pz[i] * clampPull);
+              const ang = Math.atan2(granular.pz[i], granular.px[i]);
+              dummy.rotation.set(
+                Math.sin(i * 1.9) * 0.22,
+                ang + Math.PI * 0.5,
+                Math.sin(i * 2.7) * 1.15
+              );
+              const hr = 0.046 + (i % 4) * 0.009;
+              dummy.scale.set(hr, hr * (0.9 + hue * 0.4), hr);
+              dummy.updateMatrix();
+              rootHairInst.setMatrixAt(cR, dummy.matrix);
+              cTmp.setHSL(0.082 + hue * 0.018, 0.26, 0.052 + hue * 0.042);
+              rootHairInst.setColorAt(cR, cTmp);
+              cR++;
+            }
+          }
 
           if (cF < capFleck) {
             const specsPer = hue > 0.35 && cF + 1 < capFleck ? 2 : 1;
@@ -630,6 +704,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       humusInst.count = cH;
       microFleckInst.count = cF;
       pebbleInst.count = cP;
+      rootHairInst.count = cR;
 
       if (cL > 0) {
         lecaInst.instanceMatrix.needsUpdate = true;
@@ -650,6 +725,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       if (cP > 0) {
         pebbleInst.instanceMatrix.needsUpdate = true;
         if (pebbleInst.instanceColor) pebbleInst.instanceColor.needsUpdate = true;
+      }
+      if (cR > 0) {
+        rootHairInst.instanceMatrix.needsUpdate = true;
+        if (rootHairInst.instanceColor) rootHairInst.instanceColor.needsUpdate = true;
       }
 
       // Falling water droplets

@@ -37,8 +37,8 @@ export const CAMERA_PRESETS = {
   },
   fauna: {
     label: 'Clean-Up Crew',
-    pos: [0.58, 1.26, 1.42],
-    target: [0.05, 0.88, 0.12],
+    pos: [-0.72, 1.42, 1.02],
+    target: [-0.32, 0.90, 0.34],
   },
   top: {
     label: 'Top View',

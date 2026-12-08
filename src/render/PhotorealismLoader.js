@@ -366,9 +366,9 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.20, z: -0.16, dim: 0.54, rotX: 0.12, rotY: 0.8, rad: 0.17 },
-        { x: -0.30, z: 0.14, dim: 0.34, rotX: 0.04, rotY: 2.1, rad: 0.13 },
-        { x: 0.10, z: 0.28, dim: 0.24, rotX: 0.05, rotY: 1.1, rad: 0.10 },
+        { x: 0.18, z: -0.14, dim: 0.64, sy: 1.38, rotX: 0.06, rotY: 0.8, rad: 0.18 },
+        { x: -0.30, z: 0.14, dim: 0.34, sy: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.13 },
+        { x: 0.10, z: 0.28, dim: 0.24, sy: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
       ];
       const meshOrder = [2, 1, 2];
       const mats = [];
@@ -377,6 +377,7 @@ export class PhotorealismLoader {
         const gs = groundedSpecs[i];
         const src = meshes[meshOrder[i] % meshes.length];
         const rock = buildNormalizedNode(src, gs.dim, mats);
+        if (gs.sy && gs.sy !== 1) rock.scale.y *= gs.sy;
         const soilY = gw ? gw.sampleSoilY(gs.x, gs.z, terrainHeight(gs.x, gs.z)) : terrainHeight(gs.x, gs.z);
         rock.position.set(gs.x, soilY, gs.z);
         rock.rotation.set(gs.rotX, gs.rotY + rng() * 0.25, 0);
@@ -384,7 +385,8 @@ export class PhotorealismLoader {
         clampInsideJar(rock, 0.72, 1.72);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        rock.position.y += (soilY - 0.10) - box.min.y;
+        const embed = i === 0 ? 0.15 : 0.10;
+        rock.position.y += (soilY - embed) - box.min.y;
 
         this.onRegisterProp?.({
           id: `photo_rock_${i}`,
@@ -415,12 +417,12 @@ export class PhotorealismLoader {
       const woodGroup = new THREE.Group();
       const mats = [];
       const gw = this.physics?.granular;
-      const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.38, mats);
-      const mainSoilY = gw ? gw.sampleSoilY(-0.32, -0.22, terrainHeight(-0.32, -0.22)) : terrainHeight(-0.32, -0.22);
-      mainBranch.position.set(-0.32, mainSoilY - 0.05, -0.22);
+      const mainBranch = buildNormalizedNode(meshes[meshes.length - 1], 1.18, mats);
+      const mainSoilY = gw ? gw.sampleSoilY(-0.22, -0.18, terrainHeight(-0.22, -0.18)) : terrainHeight(-0.22, -0.18);
+      mainBranch.position.set(-0.22, mainSoilY - 0.07, -0.18);
       mainBranch.rotation.set(0.48, 0.68, -0.62);
       woodGroup.add(mainBranch);
-      clampInsideJar(mainBranch, 0.88, 1.92);
+      clampInsideJar(mainBranch, 0.78, 1.92);
 
       this.onRegisterProp?.({
         id: 'photo_wood_main',
@@ -572,7 +574,7 @@ export class PhotorealismLoader {
         fernObj.scale.set(pl.sx, pl.sy, pl.sx);
         const root = new THREE.Group();
         const soilY = gw ? gw.sampleSoilY(pl.x, pl.z, terrainHeight(pl.x, pl.z)) : terrainHeight(pl.x, pl.z);
-        root.position.set(pl.x, soilY - 0.06, pl.z);
+        root.position.set(pl.x, soilY - 0.075, pl.z);
         const pivot = new THREE.Group();
         pivot.rotation.y = pl.yaw;
         pivot.rotation.x = pl.tilt;

@@ -284,9 +284,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   // Subtle far-field DSLR studio light-falloff bokeh discs behind jar
   const studioBokehSpecs = [
-    { pos: [-5.6, 5.2, -15.5], size: 12.5, color: 0xffe8c4, growColor: 0xff82d0, baseOp: 0.062 },
-    { pos: [5.4, 3.3, -16.5], size: 10.0, color: 0x52764c, growColor: 0xc864d8, baseOp: 0.045 },
-    { pos: [-0.6, 2.5, -15.0], size: 9.2, color: 0xc8a47c, growColor: 0xe080b8, baseOp: 0.036 },
+    { pos: [-5.6, 5.2, -15.5], size: 12.5, color: 0xffe8c4, growColor: 0xff82d0, baseOp: 0.095 },
+    { pos: [5.4, 3.3, -16.5], size: 10.0, color: 0x52764c, growColor: 0xc864d8, baseOp: 0.072 },
+    { pos: [-0.6, 2.5, -15.0], size: 9.2, color: 0xc8a47c, growColor: 0xe080b8, baseOp: 0.052 },
   ];
   const studioBokeh = studioBokehSpecs.map((sp) => {
     const mat = new THREE.MeshBasicMaterial({

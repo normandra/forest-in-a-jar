@@ -322,23 +322,36 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     uJarCenter: { value: new THREE.Vector3(0, 0, 0) },
     uJarIntact: { value: 1.0 },
   };
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v10';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v11';
   humusMat.onBeforeCompile = (shader) => {
     shader.uniforms.uJarCenter = humusUniforms.uJarCenter;
     shader.uniforms.uJarIntact = humusUniforms.uJarIntact;
     shader.vertexShader =
-      'attribute float aGrainWet;\nvarying float vGrainWet;\nvarying vec3 vSoilWorldPos;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vGrainWet = aGrainWet;
-        #ifdef USE_INSTANCING
-          vec4 sWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-        #else
-          vec4 sWp = modelMatrix * vec4(transformed, 1.0);
-        #endif
-        vSoilWorldPos = sWp.xyz;`
-      );
+      'uniform vec3 uJarCenter;\nuniform float uJarIntact;\nattribute float aGrainWet;\nvarying float vGrainWet;\nvarying vec3 vSoilWorldPos;\n' +
+      shader.vertexShader
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vGrainWet = aGrainWet;`
+        )
+        .replace(
+          '#include <project_vertex>',
+          `vec4 mvPosition = vec4( transformed, 1.0 );
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          vec4 soilWorld = modelMatrix * mvPosition;
+          vec3 soilRel = soilWorld.xyz - uJarCenter;
+          float soilR = length(soilRel.xz);
+          float wallBand = uJarIntact * smoothstep(0.24, 0.30, soilRel.y) * (1.0 - smoothstep(0.65, 0.74, soilRel.y));
+          if (soilR > 1.045 && wallBand > 0.001) {
+            float clampedR = mix(soilR, 1.045, wallBand);
+            soilWorld.xz = uJarCenter.xz + soilRel.xz * (clampedR / soilR);
+          }
+          vSoilWorldPos = soilWorld.xyz;
+          mvPosition = viewMatrix * soilWorld;
+          gl_Position = projectionMatrix * mvPosition;`
+        );
 
     shader.fragmentShader =
       `uniform vec3 uJarCenter;
@@ -391,10 +404,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
           vec3 relPN = vSoilWorldPos - uJarCenter;
-          float glassPress = uJarIntact * smoothstep(0.950, 1.005, length(relPN.xz)) * smoothstep(0.24, 0.31, relPN.y) * (1.0 - smoothstep(0.66, 0.74, relPN.y));
+          float glassPress = uJarIntact * smoothstep(0.960, 1.038, length(relPN.xz)) * smoothstep(0.24, 0.31, relPN.y) * (1.0 - smoothstep(0.66, 0.74, relPN.y));
           vec3 cylN = normalize((viewMatrix * vec4(normalize(vec3(relPN.x, 0.0, relPN.z) + vec3(1e-5, 0.0, 0.0)), 0.0)).xyz);
           float frontAlign = smoothstep(0.0, 0.35, dot(normal, cylN));
-          normal = normalize(mix(normal, cylN, glassPress * 0.56 * frontAlign));
+          normal = normalize(mix(normal, cylN, glassPress * 0.72 * frontAlign));
           float epsS = 0.0025;
           float scC = soilFbm(vSoilWorldPos);
           vec3 gradN = vec3(

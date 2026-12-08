@@ -205,18 +205,21 @@ function applyBotanicalSSS(mat, sharedUniforms, tintHex = 0x8ed43a, gain = 1.0) 
 
 function applyWetSlateShader(mat) {
   if (!mat) return;
-  mat.customProgramCacheKey = () => 'slate-wet-cleavage-v2';
+  mat.customProgramCacheKey = () => 'slate-wet-cleavage-v3';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'varying vec3 vSlateWorldPos;\n' +
+      `varying vec3 vSlateWorldPos;
+      varying vec3 vSlateWorldNormal;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vSlateWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        vSlateWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vSlateWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
       );
 
     shader.fragmentShader =
       `varying vec3 vSlateWorldPos;
+      varying vec3 vSlateWorldNormal;
       float slateHash(vec3 p) {
         p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
         p *= 17.0;
@@ -241,7 +244,9 @@ function applyWetSlateShader(mat) {
           float foliate = slateNoise(vec3(vSlateWorldPos.x * 78.0, vSlateWorldPos.y * 14.0, vSlateWorldPos.z * 78.0)) * 0.65
                         + slateNoise(vec3(vSlateWorldPos.x * 190.0, vSlateWorldPos.y * 36.0, vSlateWorldPos.z * 190.0)) * 0.35;
           float baseWick = 1.0 - smoothstep(0.76, 1.08, vSlateWorldPos.y);
-          diffuseColor.rgb *= (0.84 + 0.30 * foliate) * (1.0 - baseWick * 0.28);`
+          float crestDry = smoothstep(1.18, 1.62, vSlateWorldPos.y) * smoothstep(0.20, 0.85, normalize(vSlateWorldNormal).y);
+          diffuseColor.rgb *= (0.84 + 0.30 * foliate) * (1.0 - baseWick * 0.28);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.22, 1.32) + vec3(0.018, 0.022, 0.028), crestDry * 0.42);`
         )
         .replace(
           '#include <roughnessmap_fragment>',
@@ -540,7 +545,7 @@ export class PhotorealismLoader {
         const src = meshes[meshOrder[i] % meshes.length];
         const rockMats = [];
         const rock = buildNormalizedNode(src, gs.dim, rockMats, true);
-        const tint = i === 0 ? 0xa6b5c2 : 0xc2cac4;
+        const tint = i === 0 ? 0x9cb4c8 : 0xc2cac4;
         for (const m of rockMats) {
           if (m.color) m.color.multiply(new THREE.Color(tint));
           applyWetSlateShader(m);

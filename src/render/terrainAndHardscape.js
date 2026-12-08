@@ -166,7 +166,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const capHumus = Math.ceil(maxTotal * 0.56);
   const capPebble = 260;
   const capFleck = isMobile ? 700 : 2800;
-  const capRoot = isMobile ? 14 : 34;
+  const capRoot = isMobile ? 16 : 48;
 
   // 1. Live Individual LECA Expanded Clay Drainage Pebbles (porous ceramic micro-pitting)
   const lecaGeo = createSmoothClodGeo(1, 10, 7, 0.10, 2.1);
@@ -238,11 +238,11 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     vertexColors: true,
     normalMap: textures.floorNormal,
     normalScale: new THREE.Vector2(1.35, 1.35),
-    roughness: 0.66,
-    metalness: 0.04,
-    envMapIntensity: 0.16,
+    roughness: 0.50,
+    metalness: 0.14,
+    envMapIntensity: 0.28,
   });
-  charMat.customProgramCacheKey = () => 'char-woodgrain-v2';
+  charMat.customProgramCacheKey = () => 'char-woodgrain-v3';
   charMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vCharWorldPos;\n' +
@@ -263,7 +263,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         `#include <color_fragment>
         float cg1 = 0.5 + 0.5 * sin(vCharWorldPos.x * 130.0 + sin(vCharWorldPos.z * 48.0) * 2.2 + vCharWorldPos.y * 24.0);
         float cg2 = 0.5 + 0.5 * sin(vCharWorldPos.z * 95.0 - vCharWorldPos.y * 35.0);
-        diffuseColor.rgb *= (0.52 + 0.55 * cg1 + 0.20 * cg2);`
+        diffuseColor.rgb *= (0.48 + 0.62 * cg1 + 0.24 * cg2);`
       );
   };
   const charInst = new THREE.InstancedMesh(charGeo, charMat, capChar);
@@ -294,7 +294,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.0,
     envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v6';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v7';
   humusMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'attribute float aGrainWet;\nvarying float vGrainWet;\nvarying vec3 vSoilWorldPos;\n' +
@@ -345,7 +345,12 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.088, 0.062), sandSpeck * 0.32);
           float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
           float capWick = 1.0 - smoothstep(0.28, 0.44, vSoilWorldPos.y);
-          diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);`
+          diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);
+          float rimFace = smoothstep(0.90, 1.01, length(vSoilWorldPos.xz));
+          float protoBand = smoothstep(0.46, 0.68, vSoilWorldPos.y) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
+          float protoNoise = soilNoise(vSoilWorldPos * 14.0 + vec3(2.3, 0.0, 5.1)) * 0.65 + soilNoise(vSoilWorldPos * 36.0) * 0.35;
+          float protoMask = rimFace * protoBand * smoothstep(0.56, 0.78, protoNoise);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.036, 0.056, 0.018), protoMask * 0.62);`
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -632,7 +637,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           dummy.scale.set(r * 1.32, r * 0.68, r * 1.08);
           dummy.updateMatrix();
           charInst.setMatrixAt(cC, dummy.matrix);
-          cTmp.setHSL(0.58, 0.04, 0.0032 + hue * 0.0054);
+          cTmp.setHSL(0.58, 0.05, 0.0040 + hue * 0.0068);
           charInst.setColorAt(cC, cTmp);
           cC++;
         } else if (k === GRAIN_HUMUS && cH < capHumus) {
@@ -672,7 +677,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           humusInst.setColorAt(cH, cTmp);
           cH++;
 
-          if (cR < capRoot && (i % 19 === 0)) {
+          if (cR < capRoot && (i % 13 === 0)) {
             const rXZ = Math.hypot(granular.px[i], granular.pz[i]);
             if ((granular.insideJar[i] && rXZ > 0.88 && granular.py[i] > 0.36 && granular.py[i] < 0.68) || !granular.insideJar[i]) {
               const clampPull = granular.insideJar[i] && rXZ > 0.995 ? 0.995 / rXZ : 1.0;
@@ -687,7 +692,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
               dummy.scale.set(hr, hr * (0.9 + hue * 0.4), hr);
               dummy.updateMatrix();
               rootHairInst.setMatrixAt(cR, dummy.matrix);
-              cTmp.setHSL(0.082 + hue * 0.018, 0.26, 0.052 + hue * 0.042);
+              cTmp.setHSL(0.088 + hue * 0.018, 0.28, 0.085 + hue * 0.052);
               rootHairInst.setColorAt(cR, cTmp);
               cR++;
             }

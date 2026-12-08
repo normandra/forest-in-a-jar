@@ -242,7 +242,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.14,
     envMapIntensity: 0.28,
   });
-  charMat.customProgramCacheKey = () => 'char-woodgrain-v3';
+  charMat.customProgramCacheKey = () => 'char-woodgrain-v4';
   charMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vCharWorldPos;\n' +
@@ -257,14 +257,38 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         vCharWorldPos = cWp.xyz;`
       );
     shader.fragmentShader =
-      'varying vec3 vCharWorldPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float cg1 = 0.5 + 0.5 * sin(vCharWorldPos.x * 130.0 + sin(vCharWorldPos.z * 48.0) * 2.2 + vCharWorldPos.y * 24.0);
-        float cg2 = 0.5 + 0.5 * sin(vCharWorldPos.z * 95.0 - vCharWorldPos.y * 35.0);
-        diffuseColor.rgb *= (0.48 + 0.62 * cg1 + 0.24 * cg2);`
-      );
+      `varying vec3 vCharWorldPos;
+      float charHash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float charNoise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(charHash(i + vec3(0.0,0.0,0.0)), charHash(i + vec3(1.0,0.0,0.0)), f.x),
+              mix(charHash(i + vec3(0.0,1.0,0.0)), charHash(i + vec3(1.0,1.0,0.0)), f.x), f.y),
+          mix(mix(charHash(i + vec3(0.0,0.0,1.0)), charHash(i + vec3(1.0,0.0,1.0)), f.x),
+              mix(charHash(i + vec3(0.0,1.0,1.0)), charHash(i + vec3(1.0,1.0,1.0)), f.x), f.y),
+          f.z
+        );
+      }\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float cGrain = charNoise(vec3(vCharWorldPos.x * 135.0, vCharWorldPos.y * 36.0, vCharWorldPos.z * 135.0)) * 0.65
+                       + charNoise(vCharWorldPos * 290.0) * 0.35;
+          diffuseColor.rgb *= (0.58 + 0.62 * cGrain);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          float cFacet = smoothstep(0.62, 0.88, charNoise(vCharWorldPos * 240.0 + vec3(4.2, 1.7, 2.9)));
+          roughnessFactor = clamp(roughnessFactor - 0.20 * cFacet, 0.24, 0.88);`
+        );
   };
   const charInst = new THREE.InstancedMesh(charGeo, charMat, capChar);
   charInst.castShadow = true;
@@ -298,7 +322,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     uJarCenter: { value: new THREE.Vector3(0, 0, 0) },
     uJarIntact: { value: 1.0 },
   };
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v9';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v10';
   humusMat.onBeforeCompile = (shader) => {
     shader.uniforms.uJarCenter = humusUniforms.uJarCenter;
     shader.uniforms.uJarIntact = humusUniforms.uJarIntact;
@@ -348,18 +372,20 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           float soilGrain = soilFbm(vSoilWorldPos);
           float strataMottle = soilNoise(vec3(vSoilWorldPos.x * 16.0, vSoilWorldPos.y * 44.0, vSoilWorldPos.z * 16.0));
           vec3 peatTone = mix(vec3(0.86, 0.80, 0.74), vec3(1.14, 1.02, 0.86), soilGrain * 0.72 + strataMottle * 0.28);
-          diffuseColor.rgb *= (0.64 + 0.62 * soilGrain) * peatTone;
-          float sandSpeck = smoothstep(0.80, 0.94, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.105, 0.072), sandSpeck * 0.36);
+          diffuseColor.rgb *= (0.66 + 0.62 * soilGrain) * peatTone;
+          float barkFiber = smoothstep(0.74, 0.90, soilNoise(vec3(vSoilWorldPos.x * 110.0, vSoilWorldPos.y * 260.0, vSoilWorldPos.z * 110.0) + vec3(5.3, 1.2, 8.7)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.082, 0.044), barkFiber * 0.30);
+          float sandSpeck = smoothstep(0.79, 0.94, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.125, 0.085), sandSpeck * 0.42);
           vec3 relP = vSoilWorldPos - uJarCenter;
           float rimWet = uJarIntact * smoothstep(0.88, 1.04, length(relP.xz)) * (1.0 - smoothstep(0.70, 0.78, relP.y));
           float capWick = uJarIntact * (1.0 - smoothstep(0.28, 0.44, relP.y));
           diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);
           float rimFace = uJarIntact * smoothstep(0.90, 1.01, length(relP.xz));
-          float protoBand = smoothstep(0.46, 0.68, relP.y) * (1.0 - smoothstep(0.70, 0.78, relP.y));
+          float protoBand = smoothstep(0.50, 0.69, relP.y) * (1.0 - smoothstep(0.71, 0.79, relP.y));
           float protoNoise = soilNoise(vSoilWorldPos * 14.0 + vec3(2.3, 0.0, 5.1)) * 0.65 + soilNoise(vSoilWorldPos * 36.0) * 0.35;
-          float protoMask = rimFace * protoBand * smoothstep(0.56, 0.78, protoNoise);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.036, 0.056, 0.018), protoMask * 0.62);`
+          float protoMask = rimFace * protoBand * smoothstep(0.54, 0.76, protoNoise);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.064, 0.020), protoMask * 0.70);`
         )
         .replace(
           '#include <normal_fragment_maps>',

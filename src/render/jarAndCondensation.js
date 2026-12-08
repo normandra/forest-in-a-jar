@@ -414,9 +414,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec2 Rh = normalize(R.xz + vec2(1e-5));
         float cylMask = smoothstep(0.14, 0.34, vLocalY) * (1.0 - smoothstep(2.18, 2.52, vLocalY));
         float pitchMask = smoothstep(-0.46, -0.18, R.y) * (1.0 - smoothstep(0.32, 0.62, R.y));
-        float vertWinRight = pow(clamp(dot(Rh, normalize(vec2(0.84, 0.54))), 0.0, 1.0), 42.0) * 0.34 * cylMask * pitchMask;
-        float vertWinLeft  = pow(clamp(dot(Rh, normalize(vec2(-0.86, 0.50))), 0.0, 1.0), 34.0) * 0.24 * cylMask * pitchMask;
-        float vertMullion = 0.35 + 0.65 * smoothstep(0.03, 0.09, abs(vLocalY - 1.38));
+        float vertWinRight = pow(clamp(dot(Rh, normalize(vec2(0.95, 0.31))), 0.0, 1.0), 105.0) * 0.32 * cylMask * pitchMask;
+        float vertWinLeft  = pow(clamp(dot(Rh, normalize(vec2(-0.95, 0.31))), 0.0, 1.0), 80.0) * 0.24 * cylMask * pitchMask;
+        float vertMullion = 0.30 + 0.70 * smoothstep(0.025, 0.075, abs(vLocalY - 1.38));
         vertWinRight *= vertMullion;
 
         vec3 col = rimCol * fresnel
@@ -775,9 +775,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const meniscusGeo = new THREE.TorusGeometry(1.088, 0.0045, 8, 64);
   meniscusGeo.rotateX(Math.PI / 2);
   const meniscusMat = new THREE.MeshPhysicalMaterial({
-    color: 0x8cc2cc,
+    color: 0x6ea8a8,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.46,
     depthWrite: false,
     roughness: 0.02,
     metalness: 0.2,

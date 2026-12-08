@@ -294,8 +294,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.0,
     envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v8';
+  const humusUniforms = {
+    uJarCenter: { value: new THREE.Vector3(0, 0, 0) },
+    uJarIntact: { value: 1.0 },
+  };
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v9';
   humusMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uJarCenter = humusUniforms.uJarCenter;
+    shader.uniforms.uJarIntact = humusUniforms.uJarIntact;
     shader.vertexShader =
       'attribute float aGrainWet;\nvarying float vGrainWet;\nvarying vec3 vSoilWorldPos;\n' +
       shader.vertexShader.replace(
@@ -311,7 +317,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
       );
 
     shader.fragmentShader =
-      `varying float vGrainWet;
+      `uniform vec3 uJarCenter;
+      uniform float uJarIntact;
+      varying float vGrainWet;
       varying vec3 vSoilWorldPos;
       float soilHash(vec3 p) {
         p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
@@ -343,11 +351,12 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           diffuseColor.rgb *= (0.64 + 0.62 * soilGrain) * peatTone;
           float sandSpeck = smoothstep(0.80, 0.94, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.105, 0.072), sandSpeck * 0.36);
-          float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
-          float capWick = 1.0 - smoothstep(0.28, 0.44, vSoilWorldPos.y);
+          vec3 relP = vSoilWorldPos - uJarCenter;
+          float rimWet = uJarIntact * smoothstep(0.88, 1.04, length(relP.xz)) * (1.0 - smoothstep(0.70, 0.78, relP.y));
+          float capWick = uJarIntact * (1.0 - smoothstep(0.28, 0.44, relP.y));
           diffuseColor.rgb *= (1.0 - rimWet * 0.22) * (1.0 - capWick * 0.22);
-          float rimFace = smoothstep(0.90, 1.01, length(vSoilWorldPos.xz));
-          float protoBand = smoothstep(0.46, 0.68, vSoilWorldPos.y) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
+          float rimFace = uJarIntact * smoothstep(0.90, 1.01, length(relP.xz));
+          float protoBand = smoothstep(0.46, 0.68, relP.y) * (1.0 - smoothstep(0.70, 0.78, relP.y));
           float protoNoise = soilNoise(vSoilWorldPos * 14.0 + vec3(2.3, 0.0, 5.1)) * 0.65 + soilNoise(vSoilWorldPos * 36.0) * 0.35;
           float protoMask = rimFace * protoBand * smoothstep(0.56, 0.78, protoNoise);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.036, 0.056, 0.018), protoMask * 0.62);`
@@ -355,6 +364,11 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
+          vec3 relPN = vSoilWorldPos - uJarCenter;
+          float glassPress = uJarIntact * smoothstep(0.950, 1.005, length(relPN.xz)) * smoothstep(0.24, 0.31, relPN.y) * (1.0 - smoothstep(0.66, 0.74, relPN.y));
+          vec3 cylN = normalize((viewMatrix * vec4(normalize(vec3(relPN.x, 0.0, relPN.z) + vec3(1e-5, 0.0, 0.0)), 0.0)).xyz);
+          float frontAlign = smoothstep(0.0, 0.35, dot(normal, cylN));
+          normal = normalize(mix(normal, cylN, glassPress * 0.56 * frontAlign));
           float epsS = 0.0025;
           float scC = soilFbm(vSoilWorldPos);
           vec3 gradN = vec3(
@@ -362,13 +376,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
             soilFbm(vSoilWorldPos + vec3(0.0, epsS, 0.0)) - scC,
             soilFbm(vSoilWorldPos + vec3(0.0, 0.0, epsS)) - scC
           ) / epsS;
-          normal = normalize(normal - (viewMatrix * vec4(gradN, 0.0)).xyz * 0.014);`
+          normal = normalize(normal - (viewMatrix * vec4(gradN, 0.0)).xyz * (0.014 + 0.008 * glassPress));`
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
+          vec3 relPR = vSoilWorldPos - uJarCenter;
           float glintMask = smoothstep(0.68, 0.92, soilNoise(vSoilWorldPos * 195.0));
-          float rimWetR = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.70, 0.78, vSoilWorldPos.y));
+          float rimWetR = uJarIntact * smoothstep(0.88, 1.04, length(relPR.xz)) * (1.0 - smoothstep(0.70, 0.78, relPR.y));
           float wetGloss = clamp(vGrainWet, 0.0, 1.0);
           float dryRough = mix(0.95, 0.56, smoothstep(0.20, 0.92, wetGloss));
           roughnessFactor = clamp(min(roughnessFactor, dryRough) - 0.05 * glintMask - 0.10 * rimWetR, 0.48, 0.98);`
@@ -606,7 +621,17 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     propItems,
     granularMeshes: [lecaInst, charInst, humusInst, pebbleInst],
 
-    syncFromGranular(granular, simState = null) {
+    syncFromGranular(granular, simState = null, physState = null) {
+      if (physState) {
+        if (physState.jarPos) {
+          humusUniforms.uJarCenter.value.set(physState.jarPos.x, physState.jarPos.y, physState.jarPos.z);
+        }
+        const jq = physState.jarQuat || { x: 0, y: 0, z: 0, w: 1 };
+        const upY = 1 - 2 * (jq.x * jq.x + jq.z * jq.z);
+        humusUniforms.uJarIntact.value = physState.glassState === 'shattered'
+          ? 0.0
+          : Math.max(0, Math.min(1, (upY - 0.85) / 0.12));
+      }
       const topWet = simState?.soilLayerThetaEff ? simState.soilLayerThetaEff[0] : (simState?.soilThetaEff ?? 0.6);
       const wetDark = 1.0 - Math.min(1, Math.max(0, topWet)) * 0.32;
 

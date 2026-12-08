@@ -446,7 +446,7 @@ export class SceneManager {
     );
 
     this._syncLiveProps();
-    this.hardscape.syncFromGranular(this.physics.granular, simState);
+    this.hardscape.syncFromGranular(this.physics.granular, simState, physState);
     this.glassFracture.sync(this.physics.glassShards, physState.puddleFrac, physState.puddleCenter);
     this.env.updateContactShadow(physState);
 

@@ -351,13 +351,13 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const rimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(0.695, 0.024, 14, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0xeaf6f2,
+      color: 0xd6eae2,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.22,
       depthWrite: false,
       roughness: 0.04,
       clearcoat: 1.0,
-      envMapIntensity: 1.5,
+      envMapIntensity: 1.35,
     })
   );
   rimMesh.rotation.x = Math.PI / 2;
@@ -368,9 +368,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const innerLipMesh = new THREE.Mesh(
     new THREE.TorusGeometry(0.665, 0.015, 10, 48),
     new THREE.MeshPhysicalMaterial({
-      color: 0xc2e6da,
+      color: 0x9ec4b6,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.20,
       depthWrite: false,
       roughness: 0.05,
       clearcoat: 1.0,
@@ -384,14 +384,14 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const basePuckMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(1.08, 1.04, 0.068, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0x82c4ac,
+      color: 0x386a5a,
       transparent: true,
-      opacity: 0.30,
+      opacity: 0.38,
       depthWrite: false,
-      roughness: 0.025,
+      roughness: 0.03,
       metalness: 0.04,
       clearcoat: 1.0,
-      envMapIntensity: 1.8,
+      envMapIntensity: 1.15,
     })
   );
   basePuckMesh.position.y = 0.034;
@@ -401,13 +401,13 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const baseRimMesh = new THREE.Mesh(
     new THREE.TorusGeometry(1.07, 0.018, 10, 64),
     new THREE.MeshPhysicalMaterial({
-      color: 0xc2e8da,
+      color: 0x82b8a6,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.28,
       depthWrite: false,
       roughness: 0.04,
       clearcoat: 1.0,
-      envMapIntensity: 1.8,
+      envMapIntensity: 1.35,
     })
   );
   baseRimMesh.rotation.x = Math.PI / 2;
@@ -538,7 +538,9 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   for (let i = 0; i < cPos.count; i++) {
     const py = cPos.getY(i);
     if (Math.abs(cNorm.getY(i)) > 0.65) {
-      corkUv.setXY(i, cPos.getX(i) * 0.68 + 0.5, cPos.getZ(i) * 0.68 + 0.5);
+      corkUv.setXY(i, cPos.getX(i) * 0.85 + 0.5, cPos.getZ(i) * 0.85 + 0.5);
+    } else {
+      corkUv.setXY(i, corkUv.getX(i) * 3.0, (py + 0.17) * 0.72);
     }
     const aoT = py < 0.05 ? Math.max(0.42, 0.42 + Math.max(0, (py + 0.17) / 0.22) * 0.58) : 1.0;
     corkCol[i * 3] = aoT;
@@ -550,13 +552,13 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
   const corkMat = new THREE.MeshStandardMaterial({
     map: textures.corkMap,
     normalMap: textures.corkNormal,
-    normalScale: new THREE.Vector2(1.25, 1.25),
+    normalScale: new THREE.Vector2(1.05, 1.05),
     vertexColors: true,
-    roughness: 0.92,
+    roughness: 0.94,
     metalness: 0.01,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.36,
   });
-  corkMat.customProgramCacheKey = () => 'cork-pores-v1';
+  corkMat.customProgramCacheKey = () => 'cork-pores-v2';
   corkMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vCorkPos;\n' +
@@ -587,10 +589,10 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float cellMottle = corkNoise(vCorkPos * 26.0);
-        float lenticel = smoothstep(0.68, 0.88, corkNoise(vec3(vCorkPos.x * 16.0, vCorkPos.y * 54.0, vCorkPos.z * 16.0)));
+        float cellMottle = corkNoise(vCorkPos * 34.0);
+        float microPit = smoothstep(0.72, 0.90, corkNoise(vCorkPos * 78.0));
         float dampBase = smoothstep(0.04, -0.15, vCorkPos.y);
-        diffuseColor.rgb *= (0.86 + 0.24 * cellMottle) * (1.0 - 0.34 * lenticel) * (1.0 - 0.28 * dampBase);`
+        diffuseColor.rgb *= (0.84 + 0.28 * cellMottle) * (1.0 - 0.24 * microPit) * (1.0 - 0.30 * dampBase);`
       );
   };
   const corkGroup = new THREE.Group();

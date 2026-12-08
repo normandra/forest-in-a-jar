@@ -129,31 +129,70 @@ export function createProceduralTextures() {
   const walnutNormal = heightToNormalTexture(walnutH, 512, 512, 1.3);
   walnutNormal.repeat.set(3, 3);
 
-  // 2. High-Res Smooth Porous Cork Stopper (512x512 seamless)
+  // 2. High-Res Fine Domain-Warped Agglomerated Cork Granules (512x512 seamless periodic)
   const corkH = new Float32Array(512 * 512);
   const corkMap = makeCanvasTexture(512, 512, (ctx, w, h) => {
     const img = ctx.createImageData(w, h);
+    const grid = 46;
     for (let y = 0; y < h; y++) {
+      const ny = y / h;
       for (let x = 0; x < w; x++) {
         const nx = x / w;
-        const ny = y / h;
-        const cell = fbm2D(nx * 24, ny * 24, 4, 303, 24, 24);
-        const pit = fbm2D(nx * 56, ny * 56, 3, 309, 56, 56);
-        // Smooth organic pore blending instead of hard pixelated cutoff
-        const poreMix = Math.max(0, Math.min(1, (pit - 0.34) * 5.0));
-        const poreSmooth = poreMix * poreMix * (3 - 2 * poreMix);
-        const t = cell * (0.42 + 0.58 * poreSmooth);
-        corkH[y * w + x] = t;
+        const wx = (fbm2D(nx * 16, ny * 16, 2, 341, 16, 16) - 0.5) * 0.72;
+        const wy = (fbm2D(nx * 16, ny * 16, 2, 347, 16, 16) - 0.5) * 0.72;
+        const px = nx * grid + wx;
+        const py = ny * grid + wy;
+        const ix = Math.floor(px);
+        const iy = Math.floor(py);
+
+        let d1 = 999.0;
+        let d2 = 999.0;
+        let bestGx = 0;
+        let bestGy = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const cy = iy + dy;
+          const gy = ((cy % grid) + grid) % grid;
+          for (let dx = -1; dx <= 1; dx++) {
+            const cx = ix + dx;
+            const gx = ((cx % grid) + grid) % grid;
+            const hx = hash2D(gx, gy, 311);
+            const hy = hash2D(gx, gy, 313);
+            const fx = cx + 0.15 + 0.70 * hx;
+            const fy = cy + 0.15 + 0.70 * hy;
+            const dist = Math.hypot(px - fx, py - fy);
+            if (dist < d1) {
+              d2 = d1;
+              d1 = dist;
+              bestGx = gx;
+              bestGy = gy;
+            } else if (dist < d2) {
+              d2 = dist;
+            }
+          }
+        }
+
+        const edgeLin = Math.min(1, Math.max(0, (d2 - d1) * 5.2));
+        const edge = edgeLin * edgeLin * (3 - 2 * edgeLin);
+        const seam = 0.86 + 0.14 * edge;
+        const cellTone = hash2D(bestGx, bestGy, 317);
+        const cellShade = cellTone < 0.14 ? 0.18 + cellTone * 1.4 : 0.42 + ((cellTone - 0.14) / 0.86) * 0.40;
+        const cellWarmth = hash2D(bestGx, bestGy, 331) - 0.5;
+        const micro = fbm2D(nx * 64, ny * 64, 3, 309, 64, 64);
+        const pit = fbm2D(nx * 80, ny * 80, 2, 323, 80, 80);
+        const poreFactor = pit < 0.21 ? 0.52 + 0.48 * Math.max(0, pit / 0.21) : 1.0;
+
+        corkH[y * w + x] = Math.min(1, Math.max(0, seam * poreFactor * (0.68 + 0.32 * micro)));
+        const base = (0.34 + 0.66 * cellShade) * seam * poreFactor * (0.86 + 0.26 * micro);
         const p = (y * w + x) * 4;
-        img.data[p] = Math.round(92 + t * 88);
-        img.data[p + 1] = Math.round(62 + t * 66);
-        img.data[p + 2] = Math.round(38 + t * 42);
+        img.data[p] = Math.min(255, Math.max(0, Math.round(96 + base * 94 + cellWarmth * 14)));
+        img.data[p + 1] = Math.min(255, Math.max(0, Math.round(68 + base * 66 + cellWarmth * 7)));
+        img.data[p + 2] = Math.min(255, Math.max(0, Math.round(42 + base * 42)));
         img.data[p + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
   });
-  const corkNormal = heightToNormalTexture(corkH, 512, 512, 2.2);
+  const corkNormal = heightToNormalTexture(corkH, 512, 512, 1.5);
 
   // 3. High-Res Isotropic Seamless Stratified Soil Cross-Section (768x384)
   // Top (v=1) = rich crumbly dark humus with branching white rootlets; mid-low = black charcoal; bottom = rounded LECA pebbles

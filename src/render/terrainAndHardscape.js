@@ -351,7 +351,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           `#include <roughnessmap_fragment>
           float glintMask = smoothstep(0.68, 0.92, soilNoise(vSoilWorldPos * 195.0));
           float rimWetR = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
-          roughnessFactor = clamp(roughnessFactor - 0.18 * glintMask - 0.30 * rimWetR, 0.36, 0.98);`
+          roughnessFactor = clamp(roughnessFactor - 0.20 * glintMask - 0.36 * rimWetR, 0.30, 0.98);`
         );
   };
   const humusInst = new THREE.InstancedMesh(humusGeo, humusMat, capHumus);
@@ -632,15 +632,20 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           const depthFactor = granular.insideJar[i]
             ? Math.max(0.62, Math.min(1.0, 0.72 + (granular.py[i] - 0.30) * 0.55))
             : 0.92;
+          const peatTop = granular.insideJar[i] && granular.py[i] > 0.72
+            ? Math.min(1, (granular.py[i] - 0.72) / 0.14)
+            : 0;
+          const peatWarmH = peatTop * 0.008;
+          const peatWarmL = 1.0 + peatTop * 0.24;
           if (sk === 2) {
             dummy.scale.set(r * 1.38 * pack, r * 1.12 * pack, r * 1.32 * pack);
-            cTmp.setHSL(0.060 + hue * 0.02, 0.56, (0.024 + hue * 0.018) * wetDark * depthFactor);
+            cTmp.setHSL(0.060 + hue * 0.02 + peatWarmH, 0.56, (0.024 + hue * 0.018) * wetDark * depthFactor * peatWarmL);
           } else if (sk === 1) {
             dummy.scale.set(r * 1.48 * pack, r * 0.98 * pack, r * 1.36 * pack);
-            cTmp.setHSL(0.052 + hue * 0.02, 0.68, (0.020 + hue * 0.016) * wetDark * depthFactor);
+            cTmp.setHSL(0.052 + hue * 0.02 + peatWarmH, 0.68, (0.020 + hue * 0.016) * wetDark * depthFactor * peatWarmL);
           } else {
             dummy.scale.set(r * 1.44 * pack, r * 1.24 * pack, r * 1.40 * pack);
-            cTmp.setHSL(0.048 + hue * 0.020, 0.68 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor);
+            cTmp.setHSL(0.048 + hue * 0.020 + peatWarmH, 0.68 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor * peatWarmL);
           }
           dummy.updateMatrix();
           humusInst.setMatrixAt(cH, dummy.matrix);

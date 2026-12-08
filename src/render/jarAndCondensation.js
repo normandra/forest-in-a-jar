@@ -330,12 +330,12 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec3 R = reflect(-VW, NW);
         // High-contrast curved mullioned studio window reflections
         vec3 winDir1 = normalize(vec3(0.76, 0.24, 0.60));
-        vec3 winDir2 = normalize(vec3(-0.72, 0.20, 0.66));
+        vec3 winDir2 = normalize(vec3(-0.76, 0.22, 0.61));
         float mullionH = smoothstep(0.025, 0.055, abs(R.y - 0.26));
         float mullionV = smoothstep(0.022, 0.050, abs(R.z - 0.54));
         float mullionMask = 0.22 + 0.78 * mullionH * mullionV;
         float band1 = smoothstep(0.945, 0.992, dot(R, winDir1)) * 0.42 * mullionMask;
-        float band2 = smoothstep(0.940, 0.992, dot(R, winDir2)) * 0.28;
+        float band2 = smoothstep(0.925, 0.990, dot(R, winDir2)) * 0.35;
 
         vec3 col = rimCol * fresnel + vec3(1.0, 0.99, 0.95) * band1 + vec3(0.84, 0.92, 1.0) * band2;
         float alpha = clamp(fresnel + band1 + band2, 0.0, 0.92);

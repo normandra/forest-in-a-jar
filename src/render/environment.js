@@ -11,7 +11,7 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x161a1d);
-  scene.fog = new THREE.FogExp2(0x2b241f, 0.072);
+  scene.fog = new THREE.Fog(0x3c3530, 10.5, 28.5);
 
   // Soft ceiling sky bounce
   const ceiling = new THREE.Mesh(
@@ -247,6 +247,8 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
   const bgDay = new THREE.Color(0x182220);
   const bgNight = new THREE.Color(0x0c1317);
+  const fogDayColor = new THREE.Color(0x3c3530);
+  const fogNightColor = new THREE.Color(0x151312);
   const sunDayColor = new THREE.Color(0xfff1d6);
   const sunDuskColor = new THREE.Color(0xffb47a);
   scene.background = bgDay.clone();
@@ -357,6 +359,9 @@ export function buildIndoorEnvironment(renderer, scene, textures, opts = {}) {
 
       hemiLight.intensity = 0.62 + dayVis * 0.45;
       rimLight.intensity = 0.68 + (1 - dayVis) * 0.35;
+      if (scene.fog) {
+        scene.fog.color.copy(fogNightColor).lerp(fogDayColor, 0.25 + 0.75 * dayVis);
+      }
       if (hasHdriEnv) {
         scene.environmentIntensity = 0.68 + dayVis * 0.48;
         scene.backgroundIntensity = 0.06 + dayVis * 0.16;

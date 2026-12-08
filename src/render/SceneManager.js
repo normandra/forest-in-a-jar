@@ -506,6 +506,7 @@ export class SceneManager {
     window.removeEventListener('resize', this._onResize);
     this.interaction.dispose();
     this.postEffects.dispose();
+    this.renderer.renderLists?.dispose?.();
     this.renderer.dispose();
   }
 }

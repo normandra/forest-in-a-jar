@@ -24,15 +24,21 @@ const PhotoFinishShader = {
       return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
     }
     void main() {
+      vec2 d = vUv - 0.5;
+      float r2 = dot(d, d);
+      vec2 ca = d * r2 * 0.0018;
       vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = tex.rgb;
+      vec3 col = vec3(
+        texture2D(tDiffuse, vUv + ca).r,
+        tex.g,
+        texture2D(tDiffuse, vUv - ca).b
+      );
       // Gentle S-curve film contrast + subtle warm-highlight / cool-shadow color split
       col = mix(col, smoothstep(0.0, 1.0, col), 0.16);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += vec3(0.008, 0.004, -0.006) * smoothstep(0.45, 0.95, luma);
       // Soft radial optical lens vignette
-      vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * 0.30;
+      float vig = 1.0 - r2 * 0.30;
       col *= clamp(vig, 0.82, 1.0);
       // Subtle fine CMOS micro-grain
       float g = (filmNoise(vUv * 1280.0) - 0.5) * 0.009;
@@ -114,7 +120,7 @@ export class PostEffects {
       distanceExponent: 1.5,
       thickness: 0.85,
       scale: 1.05,
-      samples: 16,
+      samples: 12,
     });
     // Prevent transparent glass shells from occluding interior terrarium AO
     const origOverrideVis = gtaoPass.overrideVisibility.bind(gtaoPass);
@@ -336,7 +342,11 @@ export class PostEffects {
   }
 
   dispose() {
+    this.gtaoPass?.dispose?.();
+    this.bokehPass?.dispose?.();
     if (this.composer) {
+      this.composer.renderTarget1?.dispose?.();
+      this.composer.renderTarget2?.dispose?.();
       this.composer.dispose();
       this.composer = null;
     }

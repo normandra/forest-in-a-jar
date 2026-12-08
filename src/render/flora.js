@@ -189,7 +189,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
 
   const rootMat = new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 0.90, metalness: 0.01 });
 
-  // --- 1. 22 Live Discrete Cohesive Moss Sod-Chunks (asymmetrical organic shorelines) ---
+  // --- 1. 24 Live Discrete Cohesive Moss Sod-Chunks (asymmetrical organic shorelines + front monolith collar) ---
   const chunkSpecs = [
     { x: -0.44, z: -0.28, r: 0.17 },
     { x: -0.28, z: -0.14, r: 0.17 },
@@ -213,6 +213,8 @@ export function buildFlora(worldRoot, textures, hardscape) {
     { x: -0.44, z: -0.58, r: 0.17 },
     { x: 0.58, z: -0.46, r: 0.17 },
     { x: 0.68, z: -0.14, r: 0.16 },
+    { x: 0.14, z: 0.22, r: 0.15 },
+    { x: -0.04, z: 0.24, r: 0.14 },
   ];
 
   const peatMat = new THREE.MeshStandardMaterial({

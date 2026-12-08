@@ -539,11 +539,11 @@ export class PhotorealismLoader {
         const gs = groundedSpecs[i];
         const src = meshes[meshOrder[i] % meshes.length];
         const rockMats = [];
-        const rock = buildNormalizedNode(src, gs.dim, rockMats, i === 0);
+        const rock = buildNormalizedNode(src, gs.dim, rockMats, true);
         const tint = i === 0 ? 0xa6b5c2 : 0xc2cac4;
         for (const m of rockMats) {
           if (m.color) m.color.multiply(new THREE.Color(tint));
-          if (i === 0) applyWetSlateShader(m);
+          applyWetSlateShader(m);
           if (!mats.includes(m)) mats.push(m);
         }
         rock.scale.set(

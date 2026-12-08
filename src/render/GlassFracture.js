@@ -115,15 +115,18 @@ export function createGlassShardsSystem(scene, isMobile = false) {
   const shardMat = new THREE.MeshPhysicalMaterial({
     color: 0xd8f5ec,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.18,
     depthWrite: false,
-    roughness: 0.015,
+    roughness: 0.012,
     metalness: 0.04,
-    ior: 1.51,
-    reflectivity: 0.9,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.02,
-    envMapIntensity: 2.0,
+    ior: 1.52,
+    reflectivity: 0.95,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.015,
+    envMapIntensity: 2.4,
+    sheen: 0.75,
+    sheenColor: new THREE.Color(0x9ef0d8),
+    sheenRoughness: 0.16,
     side: THREE.DoubleSide,
   });
 
@@ -131,7 +134,7 @@ export function createGlassShardsSystem(scene, isMobile = false) {
   for (let i = 0; i < shardCount; i++) {
     const geo = createCurvedShardGeometry(shardSpecs[i]);
     const mesh = new THREE.Mesh(geo, shardMat);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.visible = false;
     group.add(mesh);
@@ -158,11 +161,46 @@ export function createGlassShardsSystem(scene, isMobile = false) {
   microSplinters.instanceMatrix.needsUpdate = true;
   group.add(microSplinters);
 
+  const puddleUniforms = {
+    uPuddleFrac: { value: 0 },
+  };
+  const puddleMat = new THREE.ShaderMaterial({
+    uniforms: puddleUniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uPuddleFrac;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        float a = atan(p.y, p.x);
+        float edge = 0.72 + 0.13 * sin(a * 3.0 + 0.6) + 0.08 * cos(a * 5.0 - 1.1) + 0.05 * sin(a * 7.0 + 2.3);
+        float mask = 1.0 - smoothstep(edge - 0.14, edge, r);
+        vec3 wetCol = mix(vec3(0.025, 0.018, 0.014), vec3(0.42, 0.52, 0.54), smoothstep(edge - 0.22, edge - 0.04, r) * 0.26);
+        gl_FragColor = vec4(wetCol, mask * clamp(uPuddleFrac, 0.0, 1.0) * 0.44);
+      }
+    `,
+  });
+  const puddleMesh = new THREE.Mesh(new THREE.CircleGeometry(1.75, 48), puddleMat);
+  puddleMesh.rotation.x = -Math.PI / 2;
+  puddleMesh.position.set(0, 0.0024, 0);
+  puddleMesh.renderOrder = 1;
+  puddleMesh.visible = false;
+  group.add(puddleMesh);
+
   return {
     group,
     shardCount,
     shardMeshes,
-    sync(shards, _puddleFrac = 0, center = null) {
+    sync(shards, puddleFrac = 0, center = null) {
       const count = shards ? Math.min(shardMeshes.length, shards.length) : 0;
       let hasActiveShard = false;
       for (let i = 0; i < shardMeshes.length; i++) {
@@ -181,10 +219,19 @@ export function createGlassShardsSystem(scene, isMobile = false) {
       if (hasActiveShard) {
         microSplinters.position.set(center?.x || 0, 0, center?.z || 0);
       }
+      const clampedPuddle = Math.min(1, Math.max(0, puddleFrac || 0));
+      puddleMesh.visible = clampedPuddle > 0.01;
+      puddleUniforms.uPuddleFrac.value = clampedPuddle;
+      if (puddleMesh.visible) {
+        puddleMesh.position.set(center?.x || 0, 0.0024, center?.z || 0);
+        puddleMesh.scale.setScalar(0.18 + 0.82 * Math.sqrt(clampedPuddle));
+      }
     },
     reset() {
       for (const m of shardMeshes) m.visible = false;
       microSplinters.visible = false;
+      puddleMesh.visible = false;
+      puddleUniforms.uPuddleFrac.value = 0;
     },
   };
 }

@@ -402,26 +402,33 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.14, z: 0.02, dim: 0.68, sy: 1.46, rotX: 0.05, rotY: 0.55, rad: 0.17 },
+        { x: 0.14, z: -0.02, dim: 0.72, sy: 1.62, rotX: 0.04, rotY: 1.15, rad: 0.17 },
         { x: -0.44, z: 0.24, dim: 0.32, sy: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.12 },
         { x: 0.42, z: -0.22, dim: 0.26, sy: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
       ];
       const meshOrder = [2, 1, 2];
       const mats = [];
       const gw = this.physics?.granular;
+      const sampleY = (sx, sz) =>
+        gw ? gw.sampleSoilY(sx, sz, terrainHeight(sx, sz)) : terrainHeight(sx, sz);
       for (let i = 0; i < groundedSpecs.length; i++) {
         const gs = groundedSpecs[i];
         const src = meshes[meshOrder[i] % meshes.length];
         const rock = buildNormalizedNode(src, gs.dim, mats);
         if (gs.sy && gs.sy !== 1) rock.scale.y *= gs.sy;
-        const soilY = gw ? gw.sampleSoilY(gs.x, gs.z, terrainHeight(gs.x, gs.z)) : terrainHeight(gs.x, gs.z);
+        const soilY = Math.min(
+          sampleY(gs.x, gs.z),
+          sampleY(gs.x, gs.z + 0.14),
+          sampleY(gs.x - 0.12, gs.z + 0.08),
+          sampleY(gs.x + 0.12, gs.z + 0.08)
+        );
         rock.position.set(gs.x, soilY, gs.z);
         rock.rotation.set(gs.rotX, gs.rotY + rng() * 0.25, 0);
         rockGroup.add(rock);
         clampInsideJar(rock, 0.72, 1.72);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        const embed = i === 0 ? 0.11 : 0.10;
+        const embed = i === 0 ? 0.25 : 0.14;
         rock.position.y += (soilY - embed) - box.min.y;
 
         this.onRegisterProp?.({
@@ -572,7 +579,11 @@ export class PhotorealismLoader {
           const wz = ch.obj.position.z + lz;
           const distLeft2 = (wx + 0.38) * (wx + 0.38) + (wz - 0.20) * (wz - 0.20);
           const distRight2 = (wx - 0.42) * (wx - 0.42) + (wz - 0.14) * (wz - 0.14);
-          const moundLift = 0.045 * Math.exp(-distLeft2 / 0.14) + 0.035 * Math.exp(-distRight2 / 0.14);
+          const distCollar2 = (wx - 0.12) * (wx - 0.12) + (wz - 0.16) * (wz - 0.16);
+          const moundLift =
+            0.045 * Math.exp(-distLeft2 / 0.14) +
+            0.035 * Math.exp(-distRight2 / 0.14) +
+            0.032 * Math.exp(-distCollar2 / 0.09);
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
           const ly = Math.max(-0.01, domeFrac * ch.r * 0.36 + moundLift - 0.012);
 

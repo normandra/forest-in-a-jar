@@ -688,17 +688,17 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           const peatWarmH = peatTop * 0.008;
           const peatWarmL = 1.0 + peatTop * 0.24;
           const gWet = granular.moisture ? granular.moisture[i] : topWet;
-          const gWetDark = 1.0 - Math.min(1, Math.max(0, gWet)) * 0.38;
+          const gWetDark = 1.0 - Math.min(1, Math.max(0, gWet)) * 0.54;
           humusWetArr[cH] = gWet;
           if (sk === 2) {
             dummy.scale.set(r * 1.38 * pack, r * 1.12 * pack, r * 1.32 * pack);
-            cTmp.setHSL(0.060 + hue * 0.02 + peatWarmH, 0.56, (0.032 + hue * 0.022) * gWetDark * depthFactor * peatWarmL);
+            cTmp.setHSL(0.060 + hue * 0.02 + peatWarmH, 0.44, (0.044 + hue * 0.028) * gWetDark * depthFactor * peatWarmL);
           } else if (sk === 1) {
             dummy.scale.set(r * 1.48 * pack, r * 0.98 * pack, r * 1.36 * pack);
-            cTmp.setHSL(0.052 + hue * 0.02 + peatWarmH, 0.68, (0.027 + hue * 0.020) * gWetDark * depthFactor * peatWarmL);
+            cTmp.setHSL(0.052 + hue * 0.02 + peatWarmH, 0.54, (0.036 + hue * 0.024) * gWetDark * depthFactor * peatWarmL);
           } else {
             dummy.scale.set(r * 1.44 * pack, r * 1.24 * pack, r * 1.40 * pack);
-            cTmp.setHSL(0.048 + hue * 0.020 + peatWarmH, 0.68 + hue * 0.12, (0.021 + hue * 0.019) * gWetDark * depthFactor * peatWarmL);
+            cTmp.setHSL(0.048 + hue * 0.020 + peatWarmH, 0.54 + hue * 0.10, (0.029 + hue * 0.022) * gWetDark * depthFactor * peatWarmL);
           }
           dummy.updateMatrix();
           humusInst.setMatrixAt(cH, dummy.matrix);

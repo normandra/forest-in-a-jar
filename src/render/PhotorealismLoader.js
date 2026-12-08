@@ -410,9 +410,9 @@ export class PhotorealismLoader {
 
       const rockGroup = new THREE.Group();
       const groundedSpecs = [
-        { x: 0.12, z: -0.05, dim: 0.72, sy: 1.62, rotX: 0.04, rotY: 1.15, rad: 0.17 },
-        { x: -0.44, z: 0.24, dim: 0.32, sy: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.12 },
-        { x: 0.42, z: -0.22, dim: 0.26, sy: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
+        { x: 0.05, z: 0.08, dim: 0.82, sx: 0.72, sy: 2.35, sz: 0.68, rotX: 0.02, rotY: 0.92, rad: 0.16 },
+        { x: -0.44, z: 0.24, dim: 0.32, sx: 1.0, sy: 1.0, sz: 1.0, rotX: 0.04, rotY: 2.1, rad: 0.12 },
+        { x: 0.42, z: -0.22, dim: 0.26, sx: 1.0, sy: 1.0, sz: 1.0, rotX: 0.05, rotY: 1.1, rad: 0.10 },
       ];
       const meshOrder = [2, 1, 2];
       const mats = [];
@@ -422,8 +422,18 @@ export class PhotorealismLoader {
       for (let i = 0; i < groundedSpecs.length; i++) {
         const gs = groundedSpecs[i];
         const src = meshes[meshOrder[i] % meshes.length];
-        const rock = buildNormalizedNode(src, gs.dim, mats);
-        if (gs.sy && gs.sy !== 1) rock.scale.y *= gs.sy;
+        const rockMats = [];
+        const rock = buildNormalizedNode(src, gs.dim, rockMats, i === 0);
+        const tint = i === 0 ? 0xe0e8ee : 0xc6cec8;
+        for (const m of rockMats) {
+          if (m.color) m.color.multiply(new THREE.Color(tint));
+          if (!mats.includes(m)) mats.push(m);
+        }
+        rock.scale.set(
+          rock.scale.x * (gs.sx || 1),
+          rock.scale.y * (gs.sy || 1),
+          rock.scale.z * (gs.sz || 1)
+        );
         const soilY = Math.min(
           sampleY(gs.x, gs.z),
           sampleY(gs.x, gs.z + 0.14),
@@ -433,10 +443,10 @@ export class PhotorealismLoader {
         rock.position.set(gs.x, soilY, gs.z);
         rock.rotation.set(gs.rotX, gs.rotY + rng() * 0.25, 0);
         rockGroup.add(rock);
-        clampInsideJar(rock, 0.72, 1.72);
+        clampInsideJar(rock, 0.72, 1.85);
         rock.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(rock);
-        const embed = i === 0 ? 0.27 : 0.14;
+        const embed = i === 0 ? 0.18 : 0.14;
         rock.position.y += (soilY - embed) - box.min.y;
 
         this.onRegisterProp?.({
@@ -448,9 +458,6 @@ export class PhotorealismLoader {
           origLocalPos: rock.position.clone(),
           origLocalQuat: rock.quaternion.clone(),
         });
-      }
-      for (const m of mats) {
-        if (m.color) m.color.multiply(new THREE.Color(0xced4cc));
       }
       this._registerWetMats(mats);
       this.hardscape.group.add(rockGroup);
@@ -589,11 +596,11 @@ export class PhotorealismLoader {
           const wz = ch.obj.position.z + lz;
           const distLeft2 = (wx + 0.38) * (wx + 0.38) + (wz - 0.20) * (wz - 0.20);
           const distRight2 = (wx - 0.42) * (wx - 0.42) + (wz - 0.14) * (wz - 0.14);
-          const distCollar2 = (wx - 0.12) * (wx - 0.12) + (wz - 0.16) * (wz - 0.16);
+          const distCollar2 = (wx - 0.05) * (wx - 0.05) + (wz - 0.18) * (wz - 0.18);
           const moundLift =
-            0.045 * Math.exp(-distLeft2 / 0.14) +
-            0.035 * Math.exp(-distRight2 / 0.14) +
-            0.032 * Math.exp(-distCollar2 / 0.09);
+            0.055 * Math.exp(-distLeft2 / 0.14) +
+            0.045 * Math.exp(-distRight2 / 0.14) +
+            0.018 * Math.exp(-distCollar2 / 0.09);
           const domeFrac = Math.max(0, 1 - rOff / (ch.r * 1.25));
           const ly = Math.max(-0.01, domeFrac * ch.r * 0.36 + moundLift - 0.012);
 
@@ -606,9 +613,9 @@ export class PhotorealismLoader {
           const localMat = dummy.matrix.clone();
           items.push({ chunkIdx, localMat });
           inst.setMatrixAt(i, localMat);
-          const sunBias = Math.min(1, Math.max(0, (-wx + 0.65) / 1.30));
-          const sunlit = Math.min(1, domeFrac * 0.55 + sunBias * 0.55 + moundLift * 4.5 + rng() * 0.14);
-          cTmp.setHSL(0.35 - sunlit * 0.12, 0.62 + sunlit * 0.08, 0.055 + sunlit * 0.245);
+          const sunBias = Math.min(1, Math.max(0, (-wx + 0.55) / 1.15));
+          const sunlit = Math.min(1, domeFrac * 0.52 + sunBias * 0.62 + moundLift * 4.8 + rng() * 0.12);
+          cTmp.setHSL(0.37 - sunlit * 0.14, 0.64 + sunlit * 0.12, 0.045 + Math.pow(sunlit, 1.35) * 0.31);
           inst.setColorAt(i, cTmp);
         }
         inst.instanceMatrix.needsUpdate = true;
@@ -630,12 +637,12 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.26, z: -0.30, dim: 1.62, sx: 0.86, sy: 2.34, yaw: 0.58, tilt: 0.15 },
-        { x: 0.16, z: -0.32, dim: 1.56, sx: 0.86, sy: 2.22, yaw: 2.18, tilt: 0.16 },
-        { x: -0.04, z: -0.24, dim: 1.36, sx: 0.80, sy: 1.88, yaw: 1.18, tilt: 0.08 },
-        { x: -0.46, z: 0.04, dim: 1.00, sx: 0.78, sy: 1.38, yaw: 4.45, tilt: 0.12 },
-        { x: 0.46, z: -0.04, dim: 0.96, sx: 0.78, sy: 1.32, yaw: 3.18, tilt: 0.10 },
-        { x: 0.28, z: -0.22, dim: 0.90, sx: 0.76, sy: 1.28, yaw: 5.15, tilt: 0.08 },
+        { x: -0.30, z: -0.32, dim: 1.56, sx: 0.84, sy: 2.28, yaw: 0.52, tilt: 0.16 },
+        { x: 0.24, z: -0.34, dim: 1.60, sx: 0.86, sy: 2.32, yaw: 2.05, tilt: 0.18 },
+        { x: 0.06, z: -0.38, dim: 1.44, sx: 0.78, sy: 2.04, yaw: 1.32, tilt: 0.14 },
+        { x: -0.48, z: 0.02, dim: 0.96, sx: 0.76, sy: 1.34, yaw: 4.45, tilt: 0.14 },
+        { x: 0.48, z: -0.02, dim: 0.94, sx: 0.76, sy: 1.30, yaw: 3.18, tilt: 0.12 },
+        { x: 0.34, z: -0.22, dim: 0.88, sx: 0.74, sy: 1.24, yaw: 5.15, tilt: 0.10 },
       ];
       const ferns = [];
       const mats = [];
@@ -696,9 +703,9 @@ export class PhotorealismLoader {
       if (meshes.length === 0) return false;
 
       const placements = [
-        { x: -0.34, z: 0.14, dim: 0.58, yaw: 0.4, pitch: 0.04 },
-        { x: 0.36, z: 0.18, dim: 0.52, yaw: 2.5, pitch: 0.06 },
-        { x: -0.18, z: -0.08, dim: 0.52, yaw: 4.2, pitch: 0.05 },
+        { x: -0.44, z: 0.18, dim: 0.50, yaw: 0.4, pitch: 0.05 },
+        { x: 0.44, z: 0.16, dim: 0.48, yaw: 2.5, pitch: 0.06 },
+        { x: -0.38, z: -0.14, dim: 0.46, yaw: 4.2, pitch: 0.05 },
       ];
       const calathea = [];
       const mats = [];

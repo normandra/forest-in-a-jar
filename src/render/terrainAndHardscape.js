@@ -57,7 +57,7 @@ function makeClusterSpecs(count, rMin, rMax, spread, seed = 1.0) {
   return specs;
 }
 
-function createClusteredGranuleGeo(subSpecs, wSegs = 5, hSegs = 4, deformAmp = 0.22, seed = 1.3) {
+function createClusteredGranuleGeo(subSpecs, wSegs = 5, hSegs = 4, deformAmp = 0.22, seed = 1.3, minAo = 0.32) {
   const parts = [];
   let totalVerts = 0;
   let totalIdx = 0;
@@ -114,7 +114,7 @@ function createClusteredGranuleGeo(subSpecs, wSegs = 5, hSegs = 4, deformAmp = 0
     uvArr.set(u.array, vOff * 2);
     for (let i = 0; i < p.count; i++) {
       const d = Math.hypot(p.getX(i), p.getY(i), p.getZ(i));
-      const ao = Math.min(1.0, Math.max(0.32, 0.32 + 0.68 * (d / maxR)));
+      const ao = Math.min(1.0, Math.max(minAo, minAo + (1.0 - minAo) * (d / maxR)));
       const vi = (vOff + i) * 3;
       colArr[vi] = ao;
       colArr[vi + 1] = ao;
@@ -272,13 +272,14 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   charInst.frustumCulled = false;
   group.add(charInst);
 
-  // 3. Dense 22-Crumb Angular Organic Humus Clusters + World-Space 3D Micro-Grain Shader (strictly inside glass shell)
+  // 3. Dense Micro-Crumb Organic Humus Clusters + 3-Octave Sandy Loam Shader (strictly inside glass shell)
   const humusGeo = createClusteredGranuleGeo(
-    makeClusterSpecs(isMobile ? 8 : 22, 0.14, 0.26, 0.62, 3.7),
+    makeClusterSpecs(isMobile ? 10 : 28, 0.11, 0.20, 0.68, 3.7),
     4,
     3,
-    0.32,
-    3.7
+    0.28,
+    3.7,
+    0.68
   );
   const humusMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -290,7 +291,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     metalness: 0.0,
     envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v3';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v4';
   humusMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vSoilWorldPos;\n' +
@@ -325,17 +326,20 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
         );
       }
       float soilFbm(vec3 wp) {
-        return soilNoise(wp * 95.0) * 0.65 + soilNoise(wp * 230.0) * 0.35;
+        return soilNoise(wp * 85.0) * 0.45 + soilNoise(wp * 220.0) * 0.35 + soilNoise(wp * 520.0) * 0.20;
       }\n` +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
           float soilGrain = soilFbm(vSoilWorldPos);
-          vec3 peatTone = mix(vec3(0.92, 0.88, 0.84), vec3(1.10, 1.00, 0.88), soilGrain);
-          diffuseColor.rgb *= (0.58 + 0.68 * soilGrain) * peatTone;
+          float strataMottle = soilNoise(vec3(vSoilWorldPos.x * 16.0, vSoilWorldPos.y * 44.0, vSoilWorldPos.z * 16.0));
+          vec3 peatTone = mix(vec3(0.86, 0.80, 0.74), vec3(1.14, 1.02, 0.86), soilGrain * 0.72 + strataMottle * 0.28);
+          diffuseColor.rgb *= (0.64 + 0.62 * soilGrain) * peatTone;
+          float sandSpeck = smoothstep(0.84, 0.96, soilNoise(vSoilWorldPos * 460.0 + vec3(3.1, 7.4, 1.9)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.088, 0.062), sandSpeck * 0.32);
           float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
-          diffuseColor.rgb *= (1.0 - rimWet * 0.28);`
+          diffuseColor.rgb *= (1.0 - rimWet * 0.22);`
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -627,9 +631,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           let pack = 1.0;
           if (granular.insideJar[i] && rXZ > 0.88) {
             const wallPress = Math.min(1, (rXZ - 0.88) / 0.14);
-            pack = 1.0 + wallPress * 0.14;
-            if (rXZ > 1.015) {
-              const pull = 1.015 / rXZ;
+            pack = 1.0 + wallPress * 0.18;
+            if (rXZ > 1.010) {
+              const pull = 1.010 / rXZ;
               dummy.position.set(granular.px[i] * pull, granular.py[i], granular.pz[i] * pull);
             }
           }
@@ -643,13 +647,13 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           const peatWarmL = 1.0 + peatTop * 0.24;
           if (sk === 2) {
             dummy.scale.set(r * 1.38 * pack, r * 1.12 * pack, r * 1.32 * pack);
-            cTmp.setHSL(0.060 + hue * 0.02 + peatWarmH, 0.56, (0.024 + hue * 0.018) * wetDark * depthFactor * peatWarmL);
+            cTmp.setHSL(0.060 + hue * 0.02 + peatWarmH, 0.56, (0.032 + hue * 0.022) * wetDark * depthFactor * peatWarmL);
           } else if (sk === 1) {
             dummy.scale.set(r * 1.48 * pack, r * 0.98 * pack, r * 1.36 * pack);
-            cTmp.setHSL(0.052 + hue * 0.02 + peatWarmH, 0.68, (0.020 + hue * 0.016) * wetDark * depthFactor * peatWarmL);
+            cTmp.setHSL(0.052 + hue * 0.02 + peatWarmH, 0.68, (0.027 + hue * 0.020) * wetDark * depthFactor * peatWarmL);
           } else {
             dummy.scale.set(r * 1.44 * pack, r * 1.24 * pack, r * 1.40 * pack);
-            cTmp.setHSL(0.048 + hue * 0.020 + peatWarmH, 0.68 + hue * 0.12, (0.014 + hue * 0.016) * wetDark * depthFactor * peatWarmL);
+            cTmp.setHSL(0.048 + hue * 0.020 + peatWarmH, 0.68 + hue * 0.12, (0.021 + hue * 0.019) * wetDark * depthFactor * peatWarmL);
           }
           dummy.updateMatrix();
           humusInst.setMatrixAt(cH, dummy.matrix);

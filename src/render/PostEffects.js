@@ -111,10 +111,12 @@ export class PostEffects {
     if (this.composer) return;
     const w = this._width;
     const h = this._height;
+    const samples = this.renderer.capabilities.isWebGL2 && !this.isMobile ? 4 : 0;
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
+      samples,
     });
     const composer = new EffectComposer(this.renderer, rt);
     composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));

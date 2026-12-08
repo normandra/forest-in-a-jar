@@ -620,6 +620,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     side: THREE.FrontSide,
     uniforms: {
       uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() },
+      uLightScale: { value: 1.0 },
     },
     vertexShader: `
       varying vec3 vNormalW;
@@ -639,6 +640,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
     `,
     fragmentShader: `
       uniform vec3 uSunDir;
+      uniform float uLightScale;
       varying vec3 vNormalW;
       varying vec3 vViewDirW;
       void main() {
@@ -647,14 +649,14 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
         vec3 L = normalize(uSunDir + vec3(1e-5));
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         // Delicate outer water-bead Fresnel + internal lens refraction contrast
-        float fresnel = pow(max(0.0001, 1.0 - ndv), 2.8) * 0.34;
-        float upperDark = smoothstep(0.08, 0.68, N.y) * 0.44;
-        float lowerCaustic = smoothstep(-0.06, -0.74, N.y) * 0.80;
+        float fresnel = pow(max(0.0001, 1.0 - ndv), 2.8) * 0.36;
+        float upperDark = smoothstep(0.08, 0.68, N.y) * 0.46;
+        float lowerCaustic = smoothstep(-0.06, -0.74, N.y) * (0.42 + 0.44 * uLightScale);
         vec3 H = normalize(L + V);
-        float spec = pow(max(0.0001, dot(N, H)), 180.0) * 1.9;
-        vec3 baseTint = mix(vec3(0.06, 0.11, 0.10), vec3(0.84, 0.95, 0.96), clamp(fresnel + lowerCaustic * 0.75, 0.0, 1.0));
-        vec3 col = baseTint * (1.0 - upperDark * 0.55) + vec3(1.0, 0.99, 0.95) * spec;
-        float alpha = clamp(fresnel * 0.36 + lowerCaustic * 0.38 + upperDark * 0.28 + spec * 0.95, 0.0, 0.94);
+        float spec = pow(max(0.0001, dot(N, H)), 170.0) * (0.35 + 1.65 * uLightScale);
+        vec3 baseTint = mix(vec3(0.05, 0.10, 0.09), vec3(0.84, 0.96, 0.96), clamp(fresnel + lowerCaustic * 0.78, 0.0, 1.0));
+        vec3 col = baseTint * (1.0 - upperDark * 0.56) + vec3(1.0, 0.99, 0.95) * spec;
+        float alpha = clamp(fresnel * 0.38 + lowerCaustic * 0.40 + upperDark * 0.30 + spec * 0.92, 0.0, 0.94);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -871,6 +873,8 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
       if (sunDirWorld) {
         dropMat.uniforms.uSunDir.value.copy(sunDirWorld).normalize();
       }
+      const dayVis = Math.max(0.0, Math.min(1.0, (simState.parUmolM2S || 0) / 260.0));
+      dropMat.uniforms.uLightScale.value = simState.growLightMode ? 0.95 : 0.22 + dayVis * 0.88;
       if (displayMode === 'condensation') {
         condensationSim.step(simState, dtReal, physState);
 
@@ -890,7 +894,7 @@ export function buildJarAndCondensation(scene, textures, opts = {}) {
           lookTarget.set(x + cosA, d.y - slopeDrDy, z + sinA);
           dummy.lookAt(lookTarget);
           const stretch = d.vy > 0.015 ? 1.0 + Math.min(0.65, d.vy * 1.8) : 1.0;
-          dummy.scale.set(d.r * 1.22, d.r * 1.22 * stretch, d.r * 0.72);
+          dummy.scale.set(d.r * 1.30, d.r * 1.30 * stretch, d.r * 0.88);
           dummy.updateMatrix();
           dropMesh.setMatrixAt(i, dummy.matrix);
         }

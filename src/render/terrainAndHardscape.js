@@ -400,8 +400,11 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const pebbleMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.84,
-    metalness: 0.04,
+    normalMap: textures.floorNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.62,
+    metalness: 0.06,
+    envMapIntensity: 0.34,
   });
   const pebbleInst = new THREE.InstancedMesh(pebbleGeo, pebbleMat, capPebble);
   pebbleInst.castShadow = true;

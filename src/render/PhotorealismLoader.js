@@ -196,6 +196,57 @@ function applyBotanicalSSS(mat, sharedUniforms, tintHex = 0x8ed43a, gain = 1.0) 
   mat.needsUpdate = true;
 }
 
+function applyWetSlateShader(mat) {
+  if (!mat) return;
+  mat.customProgramCacheKey = () => 'slate-wet-cleavage-v2';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vSlateWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vSlateWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    shader.fragmentShader =
+      `varying vec3 vSlateWorldPos;
+      float slateHash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float slateNoise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(slateHash(i + vec3(0,0,0)), slateHash(i + vec3(1,0,0)), f.x),
+              mix(slateHash(i + vec3(0,1,0)), slateHash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(slateHash(i + vec3(0,0,1)), slateHash(i + vec3(1,0,1)), f.x),
+              mix(slateHash(i + vec3(0,1,1)), slateHash(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float foliate = slateNoise(vec3(vSlateWorldPos.x * 78.0, vSlateWorldPos.y * 14.0, vSlateWorldPos.z * 78.0)) * 0.65
+                        + slateNoise(vec3(vSlateWorldPos.x * 190.0, vSlateWorldPos.y * 36.0, vSlateWorldPos.z * 190.0)) * 0.35;
+          float baseWick = 1.0 - smoothstep(0.76, 1.08, vSlateWorldPos.y);
+          diffuseColor.rgb *= (0.84 + 0.30 * foliate) * (1.0 - baseWick * 0.28);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          float mica = smoothstep(0.76, 0.94, slateNoise(vSlateWorldPos * 310.0));
+          float baseWickR = 1.0 - smoothstep(0.76, 1.08, vSlateWorldPos.y);
+          roughnessFactor = clamp(roughnessFactor - 0.18 * baseWickR - 0.12 * mica, 0.26, 0.94);`
+        );
+  };
+  mat.needsUpdate = true;
+}
+
 export class PhotorealismLoader {
   constructor({ renderer, scene, env, hardscape, flora, physics, onRegisterProp = null, isMobile = false }) {
     this.renderer = renderer;
@@ -428,6 +479,7 @@ export class PhotorealismLoader {
         const tint = i === 0 ? 0xa6b5c2 : 0xc2cac4;
         for (const m of rockMats) {
           if (m.color) m.color.multiply(new THREE.Color(tint));
+          if (i === 0) applyWetSlateShader(m);
           if (!mats.includes(m)) mats.push(m);
         }
         rock.scale.set(

@@ -236,9 +236,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const charMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     flatShading: true,
-    roughness: 0.56,
-    metalness: 0.08,
-    envMapIntensity: 0.16,
+    roughness: 0.68,
+    metalness: 0.04,
+    envMapIntensity: 0.12,
   });
   charMat.customProgramCacheKey = () => 'char-woodgrain-v1';
   charMat.onBeforeCompile = (shader) => {
@@ -285,10 +285,10 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
     normalMap: textures.floorNormal,
     normalScale: new THREE.Vector2(1.75, 1.75),
     roughness: 0.96,
-    metalness: 0.01,
-    envMapIntensity: 0.18,
+    metalness: 0.0,
+    envMapIntensity: 0.14,
   });
-  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v2';
+  humusMat.customProgramCacheKey = () => 'humus-world-micronormal-v3';
   humusMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 vSoilWorldPos;\n' +
@@ -330,7 +330,8 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           '#include <color_fragment>',
           `#include <color_fragment>
           float soilGrain = soilFbm(vSoilWorldPos);
-          diffuseColor.rgb *= (0.58 + 0.68 * soilGrain);
+          vec3 peatTone = mix(vec3(0.92, 0.88, 0.84), vec3(1.10, 1.00, 0.88), soilGrain);
+          diffuseColor.rgb *= (0.58 + 0.68 * soilGrain) * peatTone;
           float rimWet = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
           diffuseColor.rgb *= (1.0 - rimWet * 0.28);`
         )
@@ -351,7 +352,7 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
           `#include <roughnessmap_fragment>
           float glintMask = smoothstep(0.68, 0.92, soilNoise(vSoilWorldPos * 195.0));
           float rimWetR = smoothstep(0.88, 1.04, length(vSoilWorldPos.xz)) * (1.0 - smoothstep(0.82, 0.90, vSoilWorldPos.y));
-          roughnessFactor = clamp(roughnessFactor - 0.20 * glintMask - 0.36 * rimWetR, 0.30, 0.98);`
+          roughnessFactor = clamp(roughnessFactor - 0.06 * glintMask - 0.18 * rimWetR, 0.62, 0.98);`
         );
   };
   const humusInst = new THREE.InstancedMesh(humusGeo, humusMat, capHumus);
@@ -364,8 +365,9 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
   const fleckGeo = new THREE.IcosahedronGeometry(1, 0);
   const fleckMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.88,
-    metalness: 0.02,
+    roughness: 0.95,
+    metalness: 0.0,
+    envMapIntensity: 0.14,
   });
   const microFleckInst = new THREE.InstancedMesh(fleckGeo, fleckMat, capFleck);
   microFleckInst.castShadow = false;
@@ -692,12 +694,12 @@ export function buildTerrainAndHardscape(worldRoot, textures, opts = {}) {
               dummy.scale.set(fScale, fScale * 0.85, fScale * 1.12);
               dummy.updateMatrix();
               microFleckInst.setMatrixAt(cF, dummy.matrix);
-              if (sHash < 0.10) {
-                // Fine horticultural perlite / pale quartz grain (matches reference soil photos)
-                cTmp.setHSL(0.09, 0.08, 0.22 + sHash * 1.10);
+              if (sHash < 0.032) {
+                // Sparse warm-tan horticultural perlite / pale sand speck
+                cTmp.setHSL(0.085, 0.12, 0.105 + sHash * 1.45);
               } else {
-                // Fine warm sand / fibrous peat crumb
-                cTmp.setHSL(0.070 + sHash * 0.025, 0.32, 0.030 + sHash * 0.045);
+                // Fine warm dark peat / bark crumb
+                cTmp.setHSL(0.064 + sHash * 0.024, 0.38, 0.022 + sHash * 0.034);
               }
               microFleckInst.setColorAt(cF, cTmp);
               cF++;

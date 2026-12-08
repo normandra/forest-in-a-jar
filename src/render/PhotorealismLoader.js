@@ -146,6 +146,48 @@ function collectMeshNodes(gltfScene, nameFilter = null) {
   return found;
 }
 
+function applyBotanicalSSS(mat, sharedUniforms, tintHex = 0x8ed43a, gain = 1.0) {
+  if (!mat || !sharedUniforms) return;
+  const tint = new THREE.Color(tintHex);
+  mat.customProgramCacheKey = () => `botanical-sss-v1-${tintHex.toString(16)}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSssSunDir = sharedUniforms.uSssSunDir;
+    shader.uniforms.uSssStrength = sharedUniforms.uSssStrength;
+    shader.uniforms.uSssTint = { value: tint };
+    shader.uniforms.uSssGain = { value: gain };
+
+    shader.vertexShader =
+      `varying vec3 vSssWorldPos;
+      varying vec3 vSssWorldNormal;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vSssWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vSssWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+
+    shader.fragmentShader =
+      `uniform vec3 uSssSunDir;
+      uniform float uSssStrength;
+      uniform vec3 uSssTint;
+      uniform float uSssGain;
+      varying vec3 vSssWorldPos;
+      varying vec3 vSssWorldNormal;\n` +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `vec3 sssL = normalize(uSssSunDir);
+        vec3 sssV = normalize(cameraPosition - vSssWorldPos);
+        vec3 sssN = normalize(vSssWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+        float backScatter = pow(clamp(dot(sssV, -normalize(sssL + sssN * 0.35)), 0.0, 1.0), 2.3);
+        float wrapDiff = clamp((dot(sssN, sssL) + 0.55) / 1.55, 0.0, 1.0);
+        float rimGlow = pow(1.0 - clamp(abs(dot(sssN, sssV)), 0.0, 1.0), 2.1);
+        outgoingLight += diffuseColor.rgb * uSssTint * (uSssStrength * uSssGain) * (backScatter * 0.95 + wrapDiff * 0.20 + rimGlow * 0.24);
+        #include <opaque_fragment>`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 export class PhotorealismLoader {
   constructor({ renderer, scene, env, hardscape, flora, physics, onRegisterProp = null, isMobile = false }) {
     this.renderer = renderer;
@@ -283,7 +325,7 @@ export class PhotorealismLoader {
         mat.aoMapIntensity = 0.85;
         mat.roughnessMap = arm;
         mat.metalness = 0.0;
-        mat.envMapIntensity = 0.42;
+        mat.envMapIntensity = 0.14;
         mat.needsUpdate = true;
       }
     } else {
@@ -568,7 +610,7 @@ export class PhotorealismLoader {
       const gw = this.physics?.granular;
 
       const fernTints = [0x9ad468, 0x8cc85c, 0x6ea84c, 0x78b454, 0xa8dc72, 0x7cb858];
-      const fernRough = [0.34, 0.36, 0.42, 0.40, 0.30, 0.38];
+      const fernRough = [0.46, 0.50, 0.54, 0.52, 0.44, 0.48];
 
       for (let i = 0; i < placements.length; i++) {
         const pl = placements[i];
@@ -580,7 +622,8 @@ export class PhotorealismLoader {
           m.emissive = new THREE.Color(0x0f2a08);
           m.emissiveIntensity = 0.06;
           m.roughness = fernRough[i % fernRough.length];
-          m.envMapIntensity = 0.85;
+          m.envMapIntensity = 0.52;
+          if (this.flora?.sssUniforms) applyBotanicalSSS(m, this.flora.sssUniforms, 0x98dc40, 1.05);
           if (!mats.includes(m)) mats.push(m);
         }
         fernObj.scale.set(pl.sx, pl.sy, pl.sx);
@@ -630,7 +673,7 @@ export class PhotorealismLoader {
       const gw = this.physics?.granular;
 
       const calTints = [0xb8e490, 0x98cc76, 0xa8da82];
-      const calRough = [0.30, 0.36, 0.32];
+      const calRough = [0.42, 0.48, 0.44];
 
       for (let i = 0; i < placements.length; i++) {
         const pl = placements[i];
@@ -642,7 +685,8 @@ export class PhotorealismLoader {
           m.emissive = new THREE.Color(0x0d2608);
           m.emissiveIntensity = 0.04;
           m.roughness = calRough[i % calRough.length];
-          m.envMapIntensity = 0.90;
+          m.envMapIntensity = 0.58;
+          if (this.flora?.sssUniforms) applyBotanicalSSS(m, this.flora.sssUniforms, 0x84cc3e, 0.85);
           if (!mats.includes(m)) mats.push(m);
         }
         const root = new THREE.Group();

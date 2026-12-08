@@ -386,7 +386,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
 
   const fitRosettes = [
     { x: -0.02, z: 0.06, scale: 1.12, leaves: 11 },
-    { x: -0.30, z: 0.28, scale: 0.72, leaves: 8 },
+    { x: -0.34, z: 0.30, scale: 0.80, leaves: 8 },
     { x: 0.18, z: 0.24, scale: 0.82, leaves: 7 },
   ];
   const fitLeaves = [];
@@ -395,7 +395,8 @@ export function buildFlora(worldRoot, textures, hardscape) {
   for (let ri = 0; ri < fitRosettes.length; ri++) {
     const r = fitRosettes[ri];
     const rGroup = new THREE.Group();
-    rGroup.position.set(r.x, terrainHeight(r.x, r.z) - 0.095, r.z);
+    const fitDepth = ri === 1 ? 0.068 : 0.095;
+    rGroup.position.set(r.x, terrainHeight(r.x, r.z) - fitDepth, r.z);
     fittoniaGroup.add(rGroup);
     fitGroups.push(rGroup);
     rGroup.add(buildDanglingRootsMesh(rootMat, 4, 0.17, 0.09, 40 + ri));
@@ -507,6 +508,10 @@ export function buildFlora(worldRoot, textures, hardscape) {
   const photoCalatheaPivots = [];
   const photoMossBindings = []; // { inst, items: [{ chunkIdx, localMat }] }
   const photoFoliageMats = [];
+  const sssUniforms = {
+    uSssSunDir: { value: new THREE.Vector3(0.45, 0.78, 0.35).normalize() },
+    uSssStrength: { value: 0.42 },
+  };
   let swayX = 0;
   let swayVelX = 0;
   let swayZ = 0;
@@ -524,6 +529,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
     photoFernGroup,
     photoCalatheaGroup,
     photoMossGroup,
+    sssUniforms,
     buildDanglingRootsMesh: (count, maxDepth, spread, seedOffset) =>
       buildDanglingRootsMesh(rootMat, count, maxDepth, spread, seedOffset),
 
@@ -605,6 +611,10 @@ export function buildFlora(worldRoot, textures, hardscape) {
       const parFactor = Math.min(1, simState.parUmolM2S / 220);
       const emitStrength = 0.05 + parFactor * 0.24;
       const healthMix = Math.max(0, Math.min(1, (0.85 - simState.chlorophyllHealth) * 1.8));
+      if (sunDirWorld && sunDirWorld.lengthSq() > 1e-6) {
+        sssUniforms.uSssSunDir.value.copy(sunDirWorld).normalize();
+      }
+      sssUniforms.uSssStrength.value = (0.14 + parFactor * 0.48) * (1.0 - healthMix * 0.35);
       for (const m of foliageMats) {
         m.emissive.copy(healthyEmit).lerp(chloroticEmit, healthMix);
         m.emissiveIntensity = emitStrength;
@@ -639,7 +649,7 @@ export function buildFlora(worldRoot, textures, hardscape) {
       if (photoFoliageMats.length > 0) {
         const humWet = Math.min(1, Math.max(0, (simState.relativeHumidityPct - 45) / 55));
         for (const entry of photoFoliageMats) {
-          entry.mat.roughness = Math.max(0.14, entry.baseRoughness * (1 - humWet * 0.38));
+          entry.mat.roughness = Math.max(0.32, entry.baseRoughness * (1 - humWet * 0.22));
           entry.mat.emissive.copy(healthyEmit).lerp(chloroticEmit, healthMix);
           entry.mat.emissiveIntensity = emitStrength * 0.10;
         }
